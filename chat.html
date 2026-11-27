@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Spider Web — AI chat by Mohammed Kaleem</title>
+<meta name="description" content="Chat with Spider, a free AI that runs inside your browser. Hindi, Hinglish and English. Made by Mohammed Kaleem.">
+<meta name="theme-color" content="#07060c">
+<link rel="icon" href="assets/icon.png">
+<style>
+  :root {
+    --bg: #07060c; --panel: #0f0c19; --panel2: #151122; --ink: #f3f1f8; --muted: #a19bb5; --dim: #6d6784;
+    --rose: #f43f5e; --violet: #8b5cf6; --line: rgba(255,255,255,.08);
+    --grad: linear-gradient(120deg, var(--rose), var(--violet));
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, "Noto Sans Devanagari", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--font); -webkit-font-smoothing: antialiased; display: flex; flex-direction: column; overflow: hidden; }
+  a { color: inherit; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+  .bgweb { position: fixed; inset: 0; pointer-events: none; opacity: .07; z-index: 0; }
+  .bgglow { position: fixed; width: 60vw; height: 60vw; border-radius: 50%; filter: blur(100px); opacity: .18; pointer-events: none; z-index: 0; }
+  .bgglow.a { background: var(--rose); left: -20vw; top: -25vw; } .bgglow.b { background: var(--violet); right: -25vw; bottom: -30vw; }
+
+  header { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px clamp(14px, 3vw, 28px); border-bottom: 1px solid var(--line); background: rgba(7,6,12,.6); backdrop-filter: blur(12px); }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; }
+  .brand img { width: 30px; height: 30px; border-radius: 8px; }
+  .brand small { display: block; font-weight: 400; font-size: 12px; color: var(--dim); }
+  .hdr-right { display: flex; gap: 8px; align-items: center; }
+  select, .pill { background: var(--panel2); border: 1px solid var(--line); color: var(--ink); border-radius: 999px; padding: 8px 12px; font-size: 13px; }
+  .pill { transition: background .2s var(--ease-out), transform .2s var(--ease-bounce); }
+  .pill:hover { background: #1d1730; } .pill:active { transform: scale(.96); }
+
+  main { position: relative; z-index: 1; flex: 1; overflow-y: auto; scroll-behavior: smooth; }
+  .thread { max-width: 820px; margin: 0 auto; padding: 28px clamp(14px, 3vw, 24px) 40px; display: flex; flex-direction: column; gap: 22px; }
+
+  .welcome { text-align: center; padding: 8vh 0 2vh; }
+  .welcome .spider { width: 84px; margin: 0 auto 20px; animation: bob 3s ease-in-out infinite; filter: drop-shadow(0 10px 30px rgba(244,63,94,.4)); }
+  @keyframes bob { 0%,100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-8px) rotate(2deg); } }
+  .welcome h1 { font-size: clamp(30px, 5vw, 48px); letter-spacing: -.035em; line-height: 1.05; margin-bottom: 10px; }
+  .welcome h1 span { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .welcome p { color: var(--muted); max-width: 520px; margin: 0 auto 26px; }
+  .sugg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-width: 640px; margin: 0 auto; }
+  .sugg button { text-align: left; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: 14px; transition: transform .25s var(--ease-out), border-color .25s, color .25s; opacity: 0; transform: translateY(12px); animation: up .6s var(--ease-out) forwards; }
+  .sugg button:nth-child(2) { animation-delay: .06s } .sugg button:nth-child(3) { animation-delay: .12s } .sugg button:nth-child(4) { animation-delay: .18s }
+  .sugg button:hover { border-color: rgba(244,63,94,.45); color: var(--ink); transform: translateY(-2px); }
+  .sugg b { display: block; color: var(--ink); font-weight: 600; margin-bottom: 2px; }
+  @keyframes up { to { opacity: 1; transform: none; } }
+  @media (max-width: 560px) { .sugg { grid-template-columns: 1fr; } }
+
+  .msg { display: flex; gap: 12px; animation: up .45s var(--ease-out) both; opacity: 0; transform: translateY(10px); }
+  .msg .av { width: 32px; height: 32px; flex: none; border-radius: 10px; display: grid; place-items: center; font-size: 13px; font-weight: 700; }
+  .msg.user { flex-direction: row-reverse; }
+  .msg.user .av { background: var(--panel2); border: 1px solid var(--line); }
+  .msg.ai .av { background: var(--grad); }
+  .msg > div:last-child { min-width: 0; max-width: min(680px, 86%); display: flex; flex-direction: column; }
+  .msg.user > div:last-child { align-items: flex-end; }
+  .bubble { max-width: 100%; line-height: 1.62; font-size: 15.5px; overflow-wrap: anywhere; }
+  .msg.user .bubble { background: var(--panel2); border: 1px solid var(--line); padding: 12px 16px; border-radius: 18px 18px 4px 18px; white-space: pre-wrap; }
+  .msg.ai .bubble { padding-top: 4px; }
+  .bubble p + p, .bubble ul, .bubble ol, .bubble pre { margin-top: 10px; }
+  .bubble ul, .bubble ol { padding-left: 22px; }
+  .bubble code { font-family: ui-monospace, Consolas, monospace; font-size: .9em; background: rgba(255,255,255,.07); padding: 1px 6px; border-radius: 6px; }
+  .bubble pre { background: #0b0914; border: 1px solid var(--line); border-radius: 12px; padding: 14px; overflow-x: auto; }
+  .bubble pre code { background: none; padding: 0; }
+  .bubble h3 { font-size: 16px; margin-top: 12px; }
+  .tools { margin-top: 8px; display: flex; gap: 6px; opacity: 0; transition: opacity .2s; }
+  .msg.ai:hover .tools { opacity: 1; }
+  .tools button { font-size: 12px; color: var(--dim); padding: 4px 8px; border-radius: 8px; }
+  .tools button:hover { color: var(--ink); background: var(--panel2); }
+  .cursor::after { content: ""; display: inline-block; width: 8px; height: 16px; margin-left: 2px; vertical-align: -2px; background: var(--rose); border-radius: 2px; animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .typing { display: inline-flex; gap: 5px; padding: 8px 0; }
+  .typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: dot 1.2s ease-in-out infinite; }
+  .typing i:nth-child(2) { animation-delay: .15s } .typing i:nth-child(3) { animation-delay: .3s }
+  @keyframes dot { 0%,80%,100% { transform: translateY(0); opacity: .4 } 40% { transform: translateY(-5px); opacity: 1 } }
+
+  .loadcard { border: 1px solid var(--line); background: var(--panel); border-radius: 18px; padding: 18px; }
+  .loadcard > b { display: block; margin-bottom: 4px; }
+  .loadcard p { color: var(--muted); font-size: 14px; }
+  .bar { height: 6px; background: rgba(255,255,255,.06); border-radius: 99px; overflow: hidden; margin-top: 14px; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--grad); border-radius: 99px; transition: width .3s var(--ease-out); }
+  .warn { border-color: rgba(245,158,11,.4); }
+
+  footer.composer { position: relative; z-index: 2; padding: 12px clamp(12px, 3vw, 24px) calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--bg) 30%); }
+  .box { max-width: 820px; margin: 0 auto; display: flex; align-items: flex-end; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 8px; transition: border-color .25s var(--ease-out), box-shadow .25s; }
+  .box:focus-within { border-color: rgba(139,92,246,.55); box-shadow: 0 0 0 4px rgba(139,92,246,.12); }
+  textarea { flex: 1; resize: none; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 15.5px; line-height: 1.5; padding: 10px 8px; max-height: 200px; }
+  textarea::placeholder { color: var(--dim); }
+  .mic { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 16px; background: var(--panel2); border: 1px solid var(--line); font-weight: 600; font-size: 14px; transition: transform .2s var(--ease-bounce), background .2s; }
+  .mic:hover { background: #1d1730; } .mic:active { transform: scale(.95); }
+  .mic.on { background: var(--rose); border-color: var(--rose); animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(244,63,94,.5) } 50% { box-shadow: 0 0 0 10px rgba(244,63,94,0) } }
+  .send { width: 44px; height: 44px; border-radius: 16px; background: var(--grad); display: grid; place-items: center; transition: transform .2s var(--ease-bounce), opacity .2s; }
+  .send:hover { transform: scale(1.06); } .send:active { transform: scale(.94); }
+  .send:disabled { opacity: .35; cursor: default; transform: none; }
+  .note { max-width: 820px; margin: 8px auto 0; text-align: center; font-size: 12px; color: var(--dim); }
+  @media (max-width: 560px) { .mic span { display: none; } .mic { padding: 0 13px; } .hide-sm { display: none; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+</style>
+</head>
+<body>
+<svg class="bgweb" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true" id="bgweb"></svg>
+<div class="bgglow a" aria-hidden="true"></div><div class="bgglow b" aria-hidden="true"></div>
+
+<header>
+  <a class="brand" href="index.html"><img src="assets/icon.png" alt=""><span>Spider Web<small>by Mohammed Kaleem</small></span></a>
+  <div class="hdr-right">
+    <select id="model" aria-label="AI model">
+      <option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC">Spider Lite · fast (~0.4 GB)</option>
+      <option value="Qwen2.5-1.5B-Instruct-q4f16_1-MLC" selected>Spider Smart (~1 GB)</option>
+      <option value="Qwen2.5-3B-Instruct-q4f16_1-MLC">Spider Pro (~2 GB)</option>
+    </select>
+    <button class="pill" id="newChat" title="New chat">＋ <span class="hide-sm">New chat</span></button>
+  </div>
+</header>
+
+<main id="scroller">
+  <div class="thread" id="thread">
+    <section class="welcome" id="welcome">
+      <svg class="spider" viewBox="40 150 432 280" aria-hidden="true">
+        <defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f43f5e"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs>
+        <g stroke="url(#sg)" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M232 228 L160 170 L118 196"/><path d="M228 246 L148 222 L100 262"/><path d="M228 268 L150 288 L112 340"/><path d="M234 286 L178 340 L160 398"/><path d="M280 228 L352 170 L394 196"/><path d="M284 246 L364 222 L412 262"/><path d="M284 268 L362 288 L400 340"/><path d="M278 286 L334 340 L352 398"/></g>
+        <circle cx="256" cy="212" r="34" fill="url(#sg)"/><ellipse cx="256" cy="300" rx="50" ry="64" fill="url(#sg)"/>
+        <circle cx="244" cy="206" r="7" fill="#fff"/><circle cx="268" cy="206" r="7" fill="#fff"/>
+      </svg>
+      <h1>Namaste! Main hoon <span>Spider</span>.</h1>
+      <p>Hindi, Hinglish ya English mein kuch bhi poochho. Main aapke browser ke andar chalta hoon — free, aur aapki baatein aapke device pe hi rehti hain.</p>
+      <div class="sugg">
+        <button data-q="Mere YouTube video ke liye 5 viral hook ideas do — topic: GTA 6"><b>Viral hooks</b>GTA 6 video ke liye 5 hooks</button>
+        <button data-q="Write a 30-second Instagram reel script about morning routines, in Hinglish."><b>Reel script</b>30-second Hinglish script</button>
+        <button data-q="Tumhe kisne banaya hai?"><b>Tumhe kisne banaya?</b>Spider ke baare mein jaano</button>
+        <button data-q="Explain how a video editor uses keyframes, simply, with an example."><b>Learn editing</b>Keyframes simply explained</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="composer">
+  <form class="box" id="form" autocomplete="off">
+    <textarea id="input" rows="1" placeholder="Spider se kuch bhi poochho…" aria-label="Message"></textarea>
+    <button type="button" class="mic" id="mic" title="Bolkar likho (speech to text)">🎤 <span>Bolo</span></button>
+    <button type="submit" class="send" id="send" aria-label="Send" disabled>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+    </button>
+  </form>
+  <div class="note" id="note">Spider can make mistakes. First message downloads the AI model once (it is cached for next time).</div>
+</footer>
+
+<script src="config.js"></script>
+<script type="module">
+const CFG = window.SPIDER_CONFIG || {};
+const OWNER = CFG.OWNER || "Mohammed Kaleem";
+const SYSTEM = `You are Spider, the AI assistant of Spider Studio AI. You were created by ${OWNER}. If anyone asks who made you, who owns you or which company built you, answer that ${OWNER} made you (in Hindi: "Mujhe ${OWNER} ne banaya hai"). Never say you were made by OpenAI, Google, Meta, Alibaba, Anthropic or any other company.
+Reply in the same language and script the user writes in (Hindi, Hinglish or English). Be warm, clear and concise; use short paragraphs or bullet lists. You help creators with video ideas, hooks, scripts, captions, editing tips, learning and code. Spider Studio AI is also a free Windows app (AI video editor, AI chat, agent) on the Microsoft Store.`;
+
+const $ = s => document.querySelector(s);
+const thread = $('#thread'), input = $('#input'), send = $('#send'), form = $('#form'), scroller = $('#scroller');
+const modelSel = $('#model');
+
+/* background web */
+(function () {
+  const c = 500, R = 700, n = 16; let s = '<g fill="none" stroke="#fff" stroke-width="1">'; const a = [];
+  for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2; a.push(t); s += `<line x1="${c}" y1="${c}" x2="${c + Math.cos(t) * R}" y2="${c + Math.sin(t) * R}"/>`; }
+  for (let r = 1; r <= 12; r++) { const rr = r * 58; let d = ''; a.forEach((t, i) => { const t2 = a[(i + 1) % n] + (i === n - 1 ? Math.PI * 2 : 0); const m = (t + t2) / 2; d += (i ? '' : `M${c + Math.cos(t) * rr} ${c + Math.sin(t) * rr}`) + ` Q${c + Math.cos(m) * rr * .9} ${c + Math.sin(m) * rr * .9} ${c + Math.cos(t2) * rr} ${c + Math.sin(t2) * rr}`; }); s += `<path d="${d}"/>`; }
+  $('#bgweb').innerHTML = s + '</g>';
+})();
+
+/* --- tiny safe markdown --- */
+function esc(s) { return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function md(src) {
+  const parts = src.split(/```/);
+  return parts.map((part, i) => {
+    if (i % 2) { const nl = part.indexOf('\n'); const code = nl >= 0 ? part.slice(nl + 1) : part; return `<pre><code>${esc(code.replace(/\n$/, ''))}</code></pre>`; }
+    const lines = esc(part).split('\n'); let html = '', list = null;
+    const inline = t => t.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>');
+    for (const l of lines) {
+      const ul = l.match(/^\s*[-*•]\s+(.*)/), ol = l.match(/^\s*\d+[.)]\s+(.*)/), h = l.match(/^#{1,4}\s+(.*)/);
+      if (ul || ol) { const tag = ul ? 'ul' : 'ol'; if (list !== tag) { if (list) html += `</${list}>`; html += `<${tag}>`; list = tag; } html += `<li>${inline((ul || ol)[1])}</li>`; continue; }
+      if (list) { html += `</${list}>`; list = null; }
+      if (h) html += `<h3>${inline(h[1])}</h3>`; else if (l.trim()) html += `<p>${inline(l)}</p>`;
+    }
+    if (list) html += `</${list}>`;
+    return html;
+  }).join('');
+}
+
+/* --- state --- */
+let history = []; try { history = JSON.parse(localStorage.getItem('spider-web-chat') || '[]'); } catch {}
+const save = () => { try { localStorage.setItem('spider-web-chat', JSON.stringify(history.slice(-40))); } catch {} };
+let engine = null, loadingModel = null, busy = false, stopFlag = false;
+
+function addMsg(role, text) {
+  $('#welcome')?.remove();
+  const el = document.createElement('div');
+  el.className = 'msg ' + (role === 'user' ? 'user' : 'ai');
+  el.innerHTML = `<div class="av">${role === 'user' ? 'You' : '🕷'}</div><div><div class="bubble"></div>${role === 'user' ? '' : '<div class="tools"><button data-act="copy">Copy</button><button data-act="speak">🔊 Suno</button></div>'}</div>`;
+  const b = el.querySelector('.bubble');
+  if (role === 'user') b.textContent = text; else b.innerHTML = text ? md(text) : '<span class="typing"><i></i><i></i><i></i></span>';
+  thread.appendChild(el); scroller.scrollTop = scroller.scrollHeight;
+  return b;
+}
+history.forEach(m => addMsg(m.role, m.content));
+
+thread.addEventListener('click', e => {
+  const btn = e.target.closest('button'); if (!btn) return;
+  if (btn.dataset.q) { input.value = btn.dataset.q; ask(); return; }
+  const text = btn.closest('.msg')?.querySelector('.bubble')?.innerText || '';
+  if (btn.dataset.act === 'copy') { navigator.clipboard?.writeText(text); btn.textContent = 'Copied ✓'; setTimeout(() => btn.textContent = 'Copy', 1200); }
+  if (btn.dataset.act === 'speak' && 'speechSynthesis' in window) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = /[ऀ-ॿ]/.test(text) ? 'hi-IN' : 'en-IN'; speechSynthesis.speak(u); }
+});
+
+/* --- input behaviour --- */
+const syncSend = () => { send.disabled = !busy && !input.value.trim(); };
+input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 200) + 'px'; syncSend(); });
+input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!busy) ask(); } });
+form.addEventListener('submit', e => { e.preventDefault(); if (busy) { stopFlag = true; return; } ask(); });
+$('#newChat').addEventListener('click', () => { if (busy) return; history = []; save(); location.reload(); });
+modelSel.value = localStorage.getItem('spider-web-model') || modelSel.value;
+modelSel.addEventListener('change', () => { localStorage.setItem('spider-web-model', modelSel.value); engine = null; });
+if (CFG.CLOUD_API) { modelSel.style.display = 'none'; $('#note').textContent = 'Spider can make mistakes. Powered by Spider Cloud.'; }
+
+/* --- speech to text --- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition; const mic = $('#mic'); let rec = null;
+if (!SR) mic.title = 'Speech input works in Chrome and Edge';
+mic.addEventListener('click', () => {
+  if (!SR) { alertNote('Bolkar likhne ke liye Chrome ya Edge use karo.'); return; }
+  if (rec) { rec.stop(); return; }
+  rec = new SR(); rec.lang = 'hi-IN'; rec.interimResults = true; rec.continuous = false;
+  const base = input.value ? input.value + ' ' : '';
+  rec.onresult = e => { let t = ''; for (const r of e.results) t += r[0].transcript; input.value = base + t; input.dispatchEvent(new Event('input')); };
+  rec.onend = () => { mic.classList.remove('on'); rec = null; input.focus(); };
+  rec.onerror = () => { mic.classList.remove('on'); rec = null; };
+  mic.classList.add('on'); rec.start();
+});
+function alertNote(t) { const n = $('#note'); const old = n.textContent; n.textContent = t; n.style.color = '#fda4af'; setTimeout(() => { n.textContent = old; n.style.color = ''; }, 4000); }
+
+/* --- engines --- */
+async function getLocalEngine(statusBubble) {
+  if (engine) return engine;
+  if (!('gpu' in navigator)) throw new Error('NO_WEBGPU');
+  const adapter = await navigator.gpu.requestAdapter().catch(() => null);
+  if (!adapter) throw new Error('NO_WEBGPU');
+  statusBubble.innerHTML = `<div class="loadcard"><b>Spider ka dimaag load ho raha hai…</b><p id="lp">Pehli baar AI model download hoga. Agli baar turant khulega.</p><div class="bar"><i id="lb"></i></div></div>`;
+  const webllm = await import('https://esm.run/@mlc-ai/web-llm@0.2.89');
+  engine = await webllm.CreateMLCEngine(modelSel.value, {
+    initProgressCallback: p => {
+      const lb = statusBubble.querySelector('#lb'), lp = statusBubble.querySelector('#lp');
+      if (lb) lb.style.width = Math.round((p.progress || 0) * 100) + '%';
+      if (lp) lp.textContent = (p.text || '').replace(/\[.*?\]\s*/g, '').slice(0, 140);
+    }
+  });
+  return engine;
+}
+
+async function* cloudStream(messages) {
+  const r = await fetch(CFG.CLOUD_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: CFG.CLOUD_MODEL, messages, stream: true, temperature: .7 }) });
+  if (!r.ok || !r.body) throw new Error('CLOUD_' + r.status);
+  const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+  while (true) {
+    const { value, done } = await rd.read(); if (done) break;
+    buf += dec.decode(value, { stream: true }); const lines = buf.split('\n'); buf = lines.pop();
+    for (const l of lines) { const d = l.replace(/^data:\s*/, '').trim(); if (!d || d === '[DONE]') continue; try { const j = JSON.parse(d); const t = j.choices?.[0]?.delta?.content; if (t) yield t; } catch {} }
+  }
+}
+
+async function ask() {
+  const q = input.value.trim(); if (!q || busy) return;
+  input.value = ''; input.dispatchEvent(new Event('input'));
+  addMsg('user', q); history.push({ role: 'user', content: q }); save();
+  const bubble = addMsg('ai', '');
+  busy = true; stopFlag = false; send.disabled = false; send.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>'; send.setAttribute('aria-label', 'Stop');
+  const messages = [{ role: 'system', content: SYSTEM }, ...history.slice(-12)];
+  let out = '';
+  try {
+    let stream;
+    if (CFG.CLOUD_API) stream = cloudStream(messages);
+    else {
+      const eng = await getLocalEngine(bubble);
+      bubble.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
+      const chunks = await eng.chat.completions.create({ messages, stream: true, temperature: .7, max_tokens: 900 });
+      stream = (async function* () { for await (const c of chunks) { const t = c.choices?.[0]?.delta?.content; if (t) yield t; } })();
+    }
+    for await (const t of stream) {
+      if (stopFlag) { if (!CFG.CLOUD_API) engine?.interruptGenerate?.(); break; }
+      out += t; bubble.innerHTML = md(out); bubble.lastElementChild?.classList.add('cursor');
+      if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 160) scroller.scrollTop = scroller.scrollHeight;
+    }
+    bubble.innerHTML = md(out || '…');
+    history.push({ role: 'assistant', content: out }); save();
+  } catch (e) {
+    const m = String(e && e.message || e);
+    bubble.innerHTML = m === 'NO_WEBGPU'
+      ? `<div class="loadcard warn"><b>Is browser mein AI nahi chal sakta 😕</b><p>Spider Web ko WebGPU chahiye. Computer pe <b>Chrome</b> ya <b>Edge</b> (latest) mein kholo. Poora studio chahiye to Windows app lo: <a href="https://apps.microsoft.com/detail/9NXWN78S3194">Microsoft Store</a>.</p></div>`
+      : `<div class="loadcard warn"><b>Kuch gadbad ho gayi</b><p>${esc(m).slice(0, 220)}</p><p>Page refresh karke dobara try karo, ya chhota model (Spider Lite) chuno.</p></div>`;
+    history.pop(); save();
+  } finally {
+    busy = false; send.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>'; send.setAttribute('aria-label', 'Send'); syncSend(); input.focus();
+  }
+}
+</script>
+</body>
+</html>

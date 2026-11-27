@@ -4,33 +4,555 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Spider Studio AI — by Mohammed Kaleem</title>
-<meta name="description" content="Spider Studio AI: AI video editor, AI chat, agent and creator tools that run on your own PC. Free on the Microsoft Store.">
+<meta name="description" content="Spider Studio AI: edit videos by talking, chat with your own AI and let an agent do the work. Free on Windows, and Spider Web chat right in your browser.">
+<meta name="theme-color" content="#07060c">
+<link rel="icon" href="assets/icon.png">
+<meta property="og:title" content="Spider Studio AI">
+<meta property="og:description" content="Edit videos by talking. Your own AI studio — free, private, made by Mohammed Kaleem.">
+<meta property="og:image" content="assets/icon.png">
 <style>
-  :root { color-scheme: dark; }
-  body { margin:0; font-family: system-ui, "Segoe UI", sans-serif; background:#0b0b10; color:#ececf1; }
-  main { max-width: 760px; margin: 0 auto; padding: 64px 24px; }
-  h1 { font-size: 44px; margin: 0 0 8px; letter-spacing:-0.02em; }
-  .by { color:#a5a5b4; margin:0 0 32px; }
-  p { line-height:1.6; font-size:18px; color:#cfcfd8; }
-  ul { line-height:1.9; font-size:17px; color:#cfcfd8; padding-left: 20px; }
-  .btn { display:inline-block; margin-top:24px; padding:14px 22px; border-radius:10px; background:#e11d48; color:#fff; text-decoration:none; font-weight:600; }
-  footer { margin-top:56px; color:#8b8b99; font-size:14px; }
-  footer a { color:#c7c7d4; }
+  :root {
+    --bg: #07060c;
+    --bg2: #0e0b18;
+    --ink: #f3f1f8;
+    --muted: #a19bb5;
+    --dim: #6d6784;
+    --rose: #f43f5e;
+    --violet: #8b5cf6;
+    --line: rgba(255,255,255,.08);
+    --grad: linear-gradient(120deg, var(--rose), var(--violet));
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+    --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; }
+  html.lenis, html.lenis body { height: auto; }
+  .lenis.lenis-smooth { scroll-behavior: auto !important; }
+  body { font-family: var(--body); line-height: 1.55; overflow-x: hidden; }
+  a { color: inherit; text-decoration: none; }
+  img, svg { display: block; }
+  ::selection { background: var(--rose); color: #fff; }
+
+  /* grain */
+  body::after {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 100; opacity: .06;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* progress bar */
+  .progress { position: fixed; top: 0; left: 0; right: 0; height: 2px; background: var(--grad); transform-origin: 0 50%; transform: scaleX(0); z-index: 60; }
+
+  /* nav */
+  .nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 18px clamp(20px, 4vw, 56px);
+    transition: background .4s var(--ease-out), backdrop-filter .4s var(--ease-out), padding .4s var(--ease-out);
+  }
+  .nav.scrolled { background: rgba(7,6,12,.72); backdrop-filter: blur(14px); padding-top: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -.01em; }
+  .brand img { width: 30px; height: 30px; border-radius: 8px; }
+  .nav-links { display: flex; gap: 28px; font-size: 14px; color: var(--muted); }
+  .nav-links a { position: relative; transition: color .2s var(--ease-out); }
+  .nav-links a::after { content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 1px; background: var(--ink); transform: scaleX(0); transform-origin: right; transition: transform .3s var(--ease-out); }
+  .nav-links a:hover { color: var(--ink); }
+  .nav-links a:hover::after { transform: scaleX(1); transform-origin: left; }
+  @media (max-width: 760px) { .nav-links { display: none; } }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px; border-radius: 999px;
+    padding: 14px 24px; font-weight: 600; font-size: 15px; white-space: nowrap;
+    transition: transform .25s var(--ease-bounce), box-shadow .3s var(--ease-out), background .2s;
+  }
+  .btn-primary { background: var(--grad); color: #fff; box-shadow: 0 10px 40px -10px rgba(244,63,94,.6); }
+  .btn-primary:hover { transform: translateY(-2px) scale(1.03); box-shadow: 0 18px 50px -12px rgba(139,92,246,.7); }
+  .btn-ghost { border: 1px solid rgba(255,255,255,.18); color: var(--ink); }
+  .btn-ghost:hover { background: rgba(255,255,255,.06); transform: translateY(-2px); }
+  .btn:active { transform: scaleY(.96) scaleX(1.02); }
+  .btn-sm { padding: 10px 18px; font-size: 14px; }
+
+  /* hero */
+  .hero { position: relative; height: 100vh; min-height: 640px; overflow: hidden; display: grid; place-items: center; }
+  .layer { position: absolute; inset: -10%; pointer-events: none; will-change: transform; }
+  .glow { position: absolute; border-radius: 50%; filter: blur(80px); opacity: .5; }
+  .glow.a { width: 46vw; height: 46vw; left: -8vw; top: 6vh; background: radial-gradient(circle, rgba(244,63,94,.55), transparent 65%); }
+  .glow.b { width: 52vw; height: 52vw; right: -12vw; bottom: -12vh; background: radial-gradient(circle, rgba(139,92,246,.55), transparent 65%); }
+  .web { position: absolute; }
+  .web svg { width: 100%; height: 100%; }
+  .web-far { width: 120vmax; height: 120vmax; left: 50%; top: 50%; margin: -60vmax 0 0 -60vmax; opacity: .13; }
+  .vignette { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: radial-gradient(ellipse 50% 45% at 50% 52%, rgba(7,6,12,.85), rgba(7,6,12,.35) 60%, transparent 80%); }
+  .web-mid { width: 70vmax; height: 70vmax; right: -24vmax; top: -22vmax; opacity: .32; }
+  .web-near { width: 55vmax; height: 55vmax; left: -22vmax; bottom: -26vmax; opacity: .45; }
+  .dew { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, rgba(255,255,255,.2) 60%, transparent 70%); box-shadow: 0 0 12px rgba(255,255,255,.5); }
+
+  .hanging { position: absolute; top: 0; left: 77%; width: 120px; z-index: 3; pointer-events: none; }
+  .thread { width: 2px; margin: 0 auto; height: 24vh; background: linear-gradient(to bottom, rgba(255,255,255,.0), rgba(255,255,255,.55)); transform-origin: top; }
+  .spider { width: 96px; margin: -6px auto 0; filter: drop-shadow(0 12px 30px rgba(244,63,94,.45)); }
+  @media (max-width: 760px) { .hanging { left: auto; right: 2%; width: 70px; } .thread { height: 10vh; } .spider { width: 54px; } }
+
+  .hero-content { position: relative; z-index: 4; text-align: center; padding: 0 20px; max-width: 1100px; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: rgba(255,255,255,.03); }
+  .eyebrow i { width: 7px; height: 7px; border-radius: 50%; background: var(--rose); box-shadow: 0 0 10px var(--rose); font-style: normal; }
+  .hero h1 { font-family: var(--display); font-weight: 800; font-size: clamp(46px, 9.2vw, 138px); line-height: .92; letter-spacing: -.045em; margin: 26px 0 22px; }
+  .line { display: block; overflow: hidden; padding-bottom: .24em; margin-bottom: -.18em; }
+  .line > span { display: inline-block; }
+  .hero h1 .grad-text { padding: 0 .04em .14em; }
+  .grad-text { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero p.lead { font-size: clamp(17px, 1.6vw, 21px); color: var(--muted); max-width: 640px; margin: 0 auto 34px; }
+  .hero-ctas { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  .scroll-cue { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%); z-index: 4; font-size: 12px; letter-spacing: .2em; color: var(--dim); text-transform: uppercase; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .scroll-cue span { width: 1px; height: 40px; background: linear-gradient(var(--ink), transparent); animation: cue 2.2s var(--ease-out) infinite; transform-origin: top; }
+  @keyframes cue { 0% { transform: scaleY(0); opacity: 1; } 70% { transform: scaleY(1); opacity: 1; } 100% { transform: scaleY(1); opacity: 0; } }
+
+  /* marquee */
+  .marquee { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); overflow: hidden; padding: 22px 0; background: var(--bg2); }
+  .marquee-track { display: flex; gap: 48px; width: max-content; font-family: var(--display); font-size: clamp(22px, 3vw, 40px); font-weight: 700; letter-spacing: -.02em; color: var(--dim); }
+  .marquee-track b { color: var(--ink); font-weight: 700; }
+  .marquee-track em { font-style: normal; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+  /* statement */
+  .statement { padding: clamp(110px, 18vh, 200px) clamp(20px, 6vw, 80px); max-width: 1280px; margin: 0 auto; }
+  .statement h2 { font-family: var(--display); font-size: clamp(30px, 5vw, 72px); line-height: 1.06; letter-spacing: -.035em; font-weight: 700; }
+  .statement h2 .w { opacity: .14; display: inline-block; margin-right: .22em; }
+
+  /* horizontal features */
+  .features { position: relative; }
+  .h-wrap { height: 100vh; display: flex; align-items: center; overflow: hidden; }
+  .h-track { display: flex; gap: clamp(18px, 2.4vw, 32px); padding: 0 clamp(20px, 6vw, 80px); will-change: transform; }
+  .h-intro { flex: 0 0 min(440px, 80vw); align-self: center; }
+  .h-intro .kicker { color: var(--rose); font-size: 13px; letter-spacing: .14em; text-transform: uppercase; }
+  .h-intro h3 { font-family: var(--display); font-size: clamp(34px, 4.6vw, 64px); letter-spacing: -.035em; line-height: 1; margin: 16px 0; }
+  .h-intro p { color: var(--muted); }
+  .card {
+    flex: 0 0 min(400px, 78vw); height: min(560px, 72vh); border-radius: 28px; position: relative; overflow: hidden;
+    background: linear-gradient(160deg, rgba(255,255,255,.06), rgba(255,255,255,.015)); border: 1px solid var(--line);
+    padding: 32px; display: flex; flex-direction: column; justify-content: space-between;
+    transform-style: preserve-3d; transition: border-color .3s var(--ease-out);
+  }
+  .card:hover { border-color: rgba(244,63,94,.4); }
+  .card .num { font-family: var(--display); font-size: 14px; color: var(--dim); letter-spacing: .1em; }
+  .card h4 { font-family: var(--display); font-size: clamp(26px, 2.6vw, 36px); letter-spacing: -.025em; line-height: 1.05; margin-bottom: 12px; }
+  .card p { color: var(--muted); font-size: 15px; }
+  .card .art { position: absolute; right: -30px; top: 30px; width: 70%; opacity: .9; pointer-events: none; }
+  .card .orb { position: absolute; width: 260px; height: 260px; border-radius: 50%; filter: blur(60px); opacity: .45; right: -60px; top: -40px; }
+  .chip { display: inline-block; font-size: 12px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); margin: 0 6px 6px 0; }
+  @media (max-width: 760px) {
+    .h-wrap { height: auto; overflow: visible; padding: 80px 0; }
+    .h-track { flex-direction: column; }
+    .card { flex: none; width: auto; height: 440px; }
+  }
+
+  /* steps */
+  .steps { padding: clamp(110px, 16vh, 180px) clamp(20px, 6vw, 80px); max-width: 1200px; margin: 0 auto; position: relative; }
+  .section-title { font-family: var(--display); font-size: clamp(34px, 5vw, 68px); letter-spacing: -.035em; line-height: 1; margin-bottom: 70px; }
+  .step-list { position: relative; display: grid; gap: 70px; padding-left: 70px; }
+  .step-line { position: absolute; left: 21px; top: 6px; bottom: 6px; width: 2px; background: var(--line); }
+  .step-line i { position: absolute; inset: 0; background: var(--grad); transform-origin: top; transform: scaleY(0); }
+  .step { position: relative; }
+  .step .dot { position: absolute; left: -62px; top: 2px; width: 28px; height: 28px; border-radius: 50%; border: 2px solid rgba(255,255,255,.2); background: var(--bg); display: grid; place-items: center; font-size: 12px; color: var(--muted); transition: all .4s var(--ease-out); }
+  .step.on .dot { border-color: var(--rose); background: var(--rose); color: #fff; box-shadow: 0 0 24px rgba(244,63,94,.6); }
+  .step h5 { font-family: var(--display); font-size: clamp(24px, 2.6vw, 34px); letter-spacing: -.02em; margin-bottom: 8px; }
+  .step p { color: var(--muted); max-width: 620px; }
+  .step code { font-family: ui-monospace, Consolas, monospace; font-size: .92em; color: #fda4af; background: rgba(244,63,94,.1); padding: 2px 8px; border-radius: 6px; }
+
+  /* stats */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .stat { padding: clamp(40px, 6vw, 80px) clamp(16px, 3vw, 40px); border-right: 1px solid var(--line); }
+  .stat:last-child { border-right: 0; }
+  .stat b { display: block; font-family: var(--display); font-size: clamp(44px, 6vw, 92px); letter-spacing: -.05em; line-height: 1; }
+  .stat span { color: var(--muted); font-size: 14px; }
+  @media (max-width: 760px) { .stats { grid-template-columns: 1fr 1fr; } .stat:nth-child(2) { border-right: 0; } .stat { border-bottom: 1px solid var(--line); } }
+
+  /* two ways */
+  .ways { padding: clamp(110px, 16vh, 180px) clamp(20px, 6vw, 80px); max-width: 1280px; margin: 0 auto; }
+  .ways-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .way { border-radius: 28px; border: 1px solid var(--line); padding: clamp(28px, 4vw, 48px); background: var(--bg2); position: relative; overflow: hidden; transition: transform .4s var(--ease-out); }
+  .way:hover { transform: translateY(-6px); }
+  .way h3 { font-family: var(--display); font-size: clamp(28px, 3vw, 42px); letter-spacing: -.03em; margin: 12px 0; }
+  .way p { color: var(--muted); margin-bottom: 26px; }
+  .way ul { list-style: none; margin-bottom: 30px; display: grid; gap: 10px; }
+  .way li { display: flex; gap: 10px; color: var(--ink); font-size: 15px; }
+  .way li::before { content: "✓"; width: 20px; height: 20px; flex: none; margin-top: 2px; border-radius: 50%; background: var(--grad); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+  .tag { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--rose); }
+  .status { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin-left: 12px; }
+  .status i { width: 8px; height: 8px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 10px #f59e0b; }
+  @media (max-width: 860px) { .ways-grid { grid-template-columns: 1fr; } }
+
+  /* final cta */
+  .final { position: relative; overflow: hidden; padding: clamp(140px, 22vh, 240px) 20px; text-align: center; }
+  .big-type { font-family: var(--display); font-weight: 800; font-size: clamp(70px, 17vw, 260px); letter-spacing: -.06em; line-height: .85; white-space: nowrap; color: transparent; -webkit-text-stroke: 1px rgba(255,255,255,.12); position: absolute; left: 0; will-change: transform; pointer-events: none; }
+  .big-type.r1 { top: 12%; }
+  .big-type.r2 { bottom: 10%; }
+  .final h2 { position: relative; font-family: var(--display); font-size: clamp(38px, 6vw, 88px); letter-spacing: -.04em; line-height: 1; margin-bottom: 30px; }
+  .final p { position: relative; color: var(--muted); margin-bottom: 36px; }
+
+  footer { border-top: 1px solid var(--line); padding: 34px clamp(20px, 4vw, 56px); display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; color: var(--dim); font-size: 14px; }
+  footer a:hover { color: var(--ink); }
+
+  /* reveal base (no-motion-first: visible by default) */
+  @media (prefers-reduced-motion: reduce) {
+    .scroll-cue span { animation: none; }
+    .statement h2 .w { opacity: 1; }
+  }
 </style>
 </head>
 <body>
-<main>
-  <h1>🕷️ Spider Studio AI</h1>
-  <p class="by">Created by Mohammed Kaleem</p>
-  <p>An AI video editor, AI chat and AI agent that run on your own computer: no account, no subscription, and your files stay on your device.</p>
-  <ul>
-    <li>Edit videos by typing, talking or dropping files: cuts, captions, motion graphics, camera moves</li>
-    <li>AI Chat with a built-in engine (Spider Engine) and your own knowledge base (Spider Brain)</li>
-    <li>Agent modes for work, code and computer tasks</li>
-    <li>Create images, voice-overs and more</li>
-  </ul>
-  <a class="btn" href="https://apps.microsoft.com/detail/9NXWN78S3194">Get it free on the Microsoft Store</a>
-  <footer><a href="privacy.html">Privacy policy</a> · © 2026 Mohammed Kaleem</footer>
+<div class="progress" aria-hidden="true"></div>
+
+<header class="nav" id="nav">
+  <a class="brand" href="#top" aria-label="Spider Studio AI home"><img src="assets/icon.png" alt="">Spider Studio AI</a>
+  <nav class="nav-links" aria-label="Main">
+    <a href="#features">Features</a>
+    <a href="#how">How it works</a>
+    <a href="#get">Get it</a>
+    <a href="chat.html">Spider Web chat</a>
+  </nav>
+  <a class="btn btn-primary btn-sm" href="chat.html">Open chat →</a>
+</header>
+
+<main id="top">
+  <!-- HERO -->
+  <section class="hero" aria-label="Introduction">
+    <div class="layer" data-depth="0.15"><div class="glow a"></div><div class="glow b"></div></div>
+    <div class="layer" data-depth="0.25"><div class="web web-far" data-web="18"></div></div>
+    <div class="layer" data-depth="0.45"><div class="web web-mid" data-web="12"></div></div>
+    <div class="layer" data-depth="0.75" id="dewLayer"><div class="web web-near" data-web="10"></div></div>
+
+    <div class="vignette" aria-hidden="true"></div>
+    <div class="hanging" aria-hidden="true">
+      <div class="thread"></div>
+      <svg class="spider" viewBox="40 150 432 280">
+        <defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f43f5e"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs>
+        <g class="legs" stroke="url(#sg)" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" fill="none">
+          <path d="M232 228 L160 170 L118 196"/><path d="M228 246 L148 222 L100 262"/><path d="M228 268 L150 288 L112 340"/><path d="M234 286 L178 340 L160 398"/>
+          <path d="M280 228 L352 170 L394 196"/><path d="M284 246 L364 222 L412 262"/><path d="M284 268 L362 288 L400 340"/><path d="M278 286 L334 340 L352 398"/>
+        </g>
+        <circle cx="256" cy="212" r="34" fill="url(#sg)"/>
+        <ellipse cx="256" cy="300" rx="50" ry="64" fill="url(#sg)"/>
+        <circle cx="244" cy="206" r="7" fill="#fff"/><circle cx="268" cy="206" r="7" fill="#fff"/>
+        <path d="M256 268 L270 298 L256 330 L242 298 Z" fill="#0a0a10" fill-opacity=".55"/>
+      </svg>
+    </div>
+
+    <div class="hero-content">
+      <span class="eyebrow"><i></i>Made by Mohammed Kaleem</span>
+      <h1>
+        <span class="line"><span>Edit videos</span></span>
+        <span class="line"><span class="grad-text">by talking.</span></span>
+      </h1>
+      <p class="lead">Spider Studio AI is your own AI studio: a video editor you control with words, a chat that answers in Hindi or English, and an agent that does the work. Free, private and yours.</p>
+      <div class="hero-ctas">
+        <a class="btn btn-primary" href="chat.html">Try Spider Web chat →</a>
+        <a class="btn btn-ghost" href="#get">Get the Windows app</a>
+      </div>
+    </div>
+    <div class="scroll-cue" aria-hidden="true">Scroll<span></span></div>
+  </section>
+
+  <!-- MARQUEE -->
+  <div class="marquee" aria-hidden="true">
+    <div class="marquee-track">
+      <b>Auto captions</b><em>✦</em><b>Silence removal</b><em>✦</em><b>Motion graphics</b><em>✦</em><b>Camera moves</b><em>✦</em><b>Reels 9:16</b><em>✦</em><b>Hindi AI chat</b><em>✦</em><b>Spider Brain</b><em>✦</em><b>4K export</b><em>✦</em>
+      <b>Auto captions</b><em>✦</em><b>Silence removal</b><em>✦</em><b>Motion graphics</b><em>✦</em><b>Camera moves</b><em>✦</em><b>Reels 9:16</b><em>✦</em><b>Hindi AI chat</b><em>✦</em><b>Spider Brain</b><em>✦</em><b>4K export</b><em>✦</em>
+    </div>
+  </div>
+
+  <!-- STATEMENT -->
+  <section class="statement" aria-label="What it is">
+    <h2 id="statement">Say “remove the silences, add Hindi captions and make it a 30-second reel.” Spider weaves the edit for you — and every change comes with an undo button.</h2>
+  </section>
+
+  <!-- FEATURES (horizontal) -->
+  <section class="features" id="features" aria-label="Features">
+    <div class="h-wrap">
+      <div class="h-track">
+        <div class="h-intro">
+          <span class="kicker">Six tools, one web</span>
+          <h3>Everything a creator needs.</h3>
+          <p>Scroll to explore the studio.</p>
+        </div>
+
+        <article class="card">
+          <div class="orb" style="background:#f43f5e"></div>
+          <div class="num">01 / EDITOR</div>
+          <svg class="art" viewBox="0 0 200 140" aria-hidden="true"><g fill="none" stroke="url(#sg)" stroke-width="3" stroke-linecap="round"><rect x="10" y="20" width="180" height="70" rx="10"/><path d="M20 110h40M70 110h70M150 110h30" stroke-width="8"/><path d="M85 40l30 15-30 15z" fill="#f43f5e" stroke="none"/></g></svg>
+          <div><h4>AI video editor</h4><p>Cut, trim, captions, transitions, color and music — by chatting, speaking or dropping files.</p><div style="margin-top:16px"><span class="chip">Jump cuts</span><span class="chip">6 caption styles</span><span class="chip">LUTs</span></div></div>
+        </article>
+
+        <article class="card">
+          <div class="orb" style="background:#8b5cf6"></div>
+          <div class="num">02 / MOTION</div>
+          <svg class="art" viewBox="0 0 200 140" aria-hidden="true"><g fill="none" stroke="url(#sg)" stroke-width="3"><circle cx="100" cy="70" r="44"/><circle cx="100" cy="70" r="24"/><path d="M10 70h40M150 70h40M100 0v26M100 114v26"/></g></svg>
+          <div><h4>Motion graphics &amp; camera</h4><p>Titles, lower thirds, counters, kinetic text, zoom, pan, punch-in and handheld shake.</p></div>
+        </article>
+
+        <article class="card">
+          <div class="orb" style="background:#f43f5e"></div>
+          <div class="num">03 / CHAT</div>
+          <svg class="art" viewBox="0 0 200 140" aria-hidden="true"><g fill="none" stroke="url(#sg)" stroke-width="3" stroke-linejoin="round"><path d="M20 20h120a12 12 0 0 1 12 12v40a12 12 0 0 1-12 12H60l-26 20V84H20A12 12 0 0 1 8 72V32a12 12 0 0 1 12-12z"/><path d="M90 60h90a10 10 0 0 1 10 10v34a10 10 0 0 1-10 10h-8v18l-22-18H90a10 10 0 0 1-10-10V70a10 10 0 0 1 10-10z"/></g></svg>
+          <div><h4>AI chat in Hindi &amp; English</h4><p>Scripts, hooks, ideas and code. Speak instead of typing with the big mic button.</p></div>
+        </article>
+
+        <article class="card">
+          <div class="orb" style="background:#8b5cf6"></div>
+          <div class="num">04 / AGENT</div>
+          <svg class="art" viewBox="0 0 200 140" aria-hidden="true"><g fill="none" stroke="url(#sg)" stroke-width="3"><rect x="30" y="16" width="140" height="92" rx="10"/><path d="M80 130h40M100 108v22"/><path d="M60 50l20 14-20 14M95 80h45" stroke-linecap="round"/></g></svg>
+          <div><h4>Cowork · Code · Computer</h4><p>An agent that organizes files, builds software and uses your screen — asking permission first.</p></div>
+        </article>
+
+        <article class="card">
+          <div class="orb" style="background:#f43f5e"></div>
+          <div class="num">05 / BRAIN</div>
+          <svg class="art" viewBox="0 0 200 140" aria-hidden="true"><g fill="none" stroke="url(#sg)" stroke-width="3"><circle cx="100" cy="70" r="8" fill="#8b5cf6"/><path d="M100 70L40 20M100 70l60-50M100 70L30 110M100 70l70 40M100 70V130"/><circle cx="40" cy="20" r="6"/><circle cx="160" cy="20" r="6"/><circle cx="30" cy="110" r="6"/><circle cx="170" cy="110" r="6"/></g></svg>
+          <div><h4>Spider Brain</h4><p>Teach it your PDFs, notes and websites. It answers from your knowledge and shows the source.</p></div>
+        </article>
+
+        <article class="card">
+          <div class="orb" style="background:#8b5cf6"></div>
+          <div class="num">06 / ENGINE</div>
+          <svg class="art" viewBox="0 0 200 140" aria-hidden="true"><g fill="none" stroke="url(#sg)" stroke-width="3"><rect x="60" y="30" width="80" height="80" rx="10"/><rect x="80" y="50" width="40" height="40" rx="4"/><path d="M75 30V14M100 30V14M125 30V14M75 126v-16M100 126v-16M125 126v-16M60 50H44M60 70H44M60 90H44M156 50h-16M156 70h-16M156 90h-16"/></g></svg>
+          <div><h4>Built-in Spider Engine</h4><p>Open AI models run on your own PC. No subscription, no usage limits, no data leaving home.</p></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEPS -->
+  <section class="steps" id="how" aria-label="How it works">
+    <h2 class="section-title" data-reveal>Three steps.<br><span class="grad-text">Zero editing skills.</span></h2>
+    <div class="step-list">
+      <div class="step-line" aria-hidden="true"><i></i></div>
+      <div class="step"><div class="dot">1</div><h5>Drop your video</h5><p>Import a clip — or many. Spider transcribes every word with timestamps, right on your PC.</p></div>
+      <div class="step"><div class="dot">2</div><h5>Say what you want</h5><p>Type or speak: <code>add captions in pop style</code>, <code>cut the boring parts</code>, <code>zoom in when I say "secret"</code>.</p></div>
+      <div class="step"><div class="dot">3</div><h5>Export &amp; post</h5><p>One click to 1080p, 4K, Reels, Shorts or GIF — with GPU speed. Every change can be undone.</p></div>
+    </div>
+  </section>
+
+  <!-- STATS -->
+  <section class="stats" aria-label="Numbers">
+    <div class="stat"><b data-count="28">0</b><span>AI editing tools</span></div>
+    <div class="stat"><b data-count="6">0</b><span>caption styles</span></div>
+    <div class="stat"><b>₹0</b><span>to use, forever</span></div>
+    <div class="stat"><b data-count="100" data-suffix="%">0</b><span>runs on your PC</span></div>
+  </section>
+
+  <!-- TWO WAYS -->
+  <section class="ways" id="get" aria-label="Get Spider">
+    <h2 class="section-title" data-reveal>Two ways to<br><span class="grad-text">meet Spider.</span></h2>
+    <div class="ways-grid" data-reveal-stagger>
+      <div class="way">
+        <span class="tag">In your browser</span>
+        <h3>Spider Web chat</h3>
+        <p>Open a link and start chatting. The AI runs inside your browser, so it's free and nothing leaves your device.</p>
+        <ul><li>No install, no account</li><li>Hindi, Hinglish &amp; English</li><li>Works best in Chrome or Edge</li></ul>
+        <a class="btn btn-primary" href="chat.html">Open Spider Web →</a>
+      </div>
+      <div class="way">
+        <span class="tag">On Windows</span>
+        <h3>Spider Studio AI app</h3>
+        <p>The full studio: video editor, agent, brain and the built-in Spider Engine.</p>
+        <ul><li>Windows 10 &amp; 11 (64-bit)</li><li>8 GB RAM, 16 GB recommended</li><li>Free on the Microsoft Store</li></ul>
+        <a class="btn btn-ghost" href="https://apps.microsoft.com/detail/9NXWN78S3194">Microsoft Store</a><span class="status"><i></i>In Store review</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- FINAL -->
+  <section class="final" aria-label="Start">
+    <div class="big-type r1" aria-hidden="true">SPIDER STUDIO AI · SPIDER STUDIO AI ·</div>
+    <div class="big-type r2" aria-hidden="true">EDIT BY TALKING · EDIT BY TALKING ·</div>
+    <h2 data-reveal>Your studio is<br><span class="grad-text">one sentence away.</span></h2>
+    <p data-reveal>Built in India by Mohammed Kaleem.</p>
+    <a class="btn btn-primary" href="chat.html" data-reveal>Start chatting →</a>
+  </section>
 </main>
+
+<footer>
+  <span>© 2026 Mohammed Kaleem · Spider Studio AI</span>
+  <span><a href="privacy.html">Privacy</a> · <a href="https://github.com/kalimkarimasgar1989-hub/spider-web/issues">Support</a> · <a href="https://apps.microsoft.com/detail/9NXWN78S3194">Microsoft Store</a></span>
+</footer>
+
+<script src="assets/gsap.min.js"></script>
+<script src="assets/ScrollTrigger.min.js"></script>
+<script src="assets/lenis.min.js"></script>
+<script>
+(function () {
+  /* ---------- procedural spider webs ---------- */
+  function webSVG(spokes, rings) {
+    const c = 500, R = 480, pts = [];
+    let s = '<svg viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet"><g fill="none" stroke="#fff" stroke-width="1.2" stroke-linecap="round">';
+    for (let i = 0; i < spokes; i++) {
+      const a = (i / spokes) * Math.PI * 2 + (i % 2 ? .04 : -.03);
+      pts.push(a);
+      s += `<line class="spoke" x1="${c}" y1="${c}" x2="${(c + Math.cos(a) * R).toFixed(1)}" y2="${(c + Math.sin(a) * R).toFixed(1)}"/>`;
+    }
+    for (let r = 1; r <= rings; r++) {
+      const rr = (r / rings) * R * .96;
+      let d = '';
+      pts.forEach((a, i) => {
+        const a2 = pts[(i + 1) % pts.length];
+        const x1 = c + Math.cos(a) * rr, y1 = c + Math.sin(a) * rr;
+        const x2 = c + Math.cos(a2) * rr, y2 = c + Math.sin(a2) * rr;
+        const mx = c + Math.cos((a + (a2 < a ? a2 + Math.PI * 2 : a2)) / 2) * rr * .9;
+        const my = c + Math.sin((a + (a2 < a ? a2 + Math.PI * 2 : a2)) / 2) * rr * .9;
+        d += (i === 0 ? `M${x1.toFixed(1)} ${y1.toFixed(1)}` : '') + ` Q${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      });
+      s += `<path class="ring" d="${d}"/>`;
+    }
+    return s + '</g></svg>';
+  }
+  document.querySelectorAll('[data-web]').forEach(el => { el.innerHTML = webSVG(+el.dataset.web, +el.dataset.web - 2); });
+
+  /* dew drops on the near layer */
+  const dewLayer = document.getElementById('dewLayer');
+  for (let i = 0; i < 26; i++) {
+    const d = document.createElement('span');
+    d.className = 'dew';
+    d.style.left = (Math.random() * 100) + '%';
+    d.style.top = (Math.random() * 100) + '%';
+    d.style.transform = `scale(${(.4 + Math.random() * 1.2).toFixed(2)})`;
+    d.style.opacity = (.3 + Math.random() * .7).toFixed(2);
+    dewLayer.appendChild(d);
+  }
+
+  /* split statement into words */
+  const st = document.getElementById('statement');
+  st.innerHTML = st.textContent.trim().split(/\s+/).map(w => `<span class="w">${w}</span>`).join('');
+
+  /* nav state */
+  const nav = document.getElementById('nav');
+  const onScroll = () => nav.classList.toggle('scrolled', window.scrollY > 40);
+  window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
+
+  if (!window.gsap) return; // content stays fully readable without JS libraries
+  gsap.registerPlugin(ScrollTrigger);
+  gsap.defaults({ ease: 'power3.out', duration: 0.8 });
+
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* smooth scroll */
+  if (!reduce && window.Lenis) {
+    const lenis = new Lenis({ duration: 1.15, smoothWheel: true });
+    lenis.on('scroll', ScrollTrigger.update);
+    gsap.ticker.add(t => lenis.raf(t * 1000));
+    gsap.ticker.lagSmoothing(0);
+    document.querySelectorAll('a[href^="#"]').forEach(a => a.addEventListener('click', e => {
+      const id = a.getAttribute('href'); if (id.length < 2) return;
+      const t = document.querySelector(id); if (!t) return;
+      e.preventDefault(); lenis.scrollTo(t, { offset: -10 });
+    }));
+  }
+
+  /* page progress */
+  gsap.to('.progress', { scaleX: 1, ease: 'none', scrollTrigger: { start: 0, end: 'max', scrub: 0.3 } });
+
+  /* stat counters (shown in both modes) */
+  document.querySelectorAll('[data-count]').forEach(el => {
+    const end = +el.dataset.count, suf = el.dataset.suffix || '';
+    if (reduce || end === 0) { el.textContent = end + suf; return; }
+    const o = { v: 0 };
+    gsap.to(o, { v: end, duration: 1.6, ease: 'power2.out', snap: { v: 1 },
+      onUpdate: () => el.textContent = Math.round(o.v) + suf,
+      scrollTrigger: { trigger: el, start: 'top 85%', once: true } });
+  });
+
+  const mm = gsap.matchMedia();
+
+  mm.add('(prefers-reduced-motion: no-preference)', () => {
+    /* hero entrance */
+    const tl = gsap.timeline({ defaults: { ease: 'expo.out' } });
+    tl.from('.web .spoke', { scale: 0, transformOrigin: '500px 500px', opacity: 0, duration: 1.4, stagger: { each: .012, from: 'random' } }, 0)
+      .from('.web .ring', { opacity: 0, duration: 1.2, stagger: .04 }, .2)
+      .from('.eyebrow', { y: 20, opacity: 0, duration: .7 }, .25)
+      .from('.hero h1 .line > span', { yPercent: 110, rotate: 3, duration: 1.1, stagger: .12 }, .35)
+      .from('.hero p.lead', { y: 24, opacity: 0, duration: .8 }, .75)
+      .from('.hero-ctas .btn', { y: 20, opacity: 0, duration: .7, stagger: .08 }, .9)
+      .from('.thread', { scaleY: 0, duration: 1.4, ease: 'power2.inOut' }, .3)
+      .from('.spider', { y: -260, duration: 1.4, ease: 'back.out(1.4)' }, .45)
+      .from('.dew', { scale: 0, opacity: 0, duration: .6, stagger: { each: .03, from: 'random' } }, .8);
+
+    /* idle spider sway + leg twitch */
+    gsap.to('.hanging', { rotate: 4, transformOrigin: '50% 0%', duration: 2.6, ease: 'sine.inOut', yoyo: true, repeat: -1 });
+    gsap.to('.spider .legs path', { rotate: (i) => (i < 4 ? -4 : 4), transformOrigin: '256px 250px', duration: .5, ease: 'sine.inOut', yoyo: true, repeat: -1, stagger: { each: .08, repeat: -1, yoyo: true }, repeatDelay: 1.6 });
+
+    /* parallax layers on scroll */
+    gsap.utils.toArray('.hero .layer').forEach(layer => {
+      const depth = +layer.dataset.depth;
+      gsap.to(layer, { yPercent: depth * 40, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: 1 } });
+    });
+    gsap.to('.web-far svg', { rotate: 25, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: 1 } });
+    gsap.to('.web-mid svg', { rotate: -35, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: 1 } });
+    gsap.to('.hero-content', { yPercent: -30, opacity: 0, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: 1 } });
+    /* spider rappels down as you scroll */
+    gsap.to('.thread', { height: '62vh', ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: 1 } });
+
+    /* mouse parallax on hero layers (desktop only) */
+    if (window.matchMedia('(pointer: fine)').matches) {
+      const qs = gsap.utils.toArray('.hero .layer').map(l => ({ x: gsap.quickTo(l, 'x', { duration: 1.2, ease: 'power3.out' }), y: gsap.quickTo(l, 'y', { duration: 1.2, ease: 'power3.out' }), d: +l.dataset.depth }));
+      window.addEventListener('pointermove', e => {
+        const nx = e.clientX / innerWidth - .5, ny = e.clientY / innerHeight - .5;
+        qs.forEach(q => { q.x(nx * 60 * q.d); q.y(ny * 40 * q.d); });
+      });
+    }
+
+    /* marquee driven by scroll velocity */
+    const track = document.querySelector('.marquee-track');
+    const loop = gsap.to(track, { xPercent: -50, ease: 'none', duration: 28, repeat: -1 });
+    ScrollTrigger.create({ onUpdate: self => {
+      const v = gsap.utils.clamp(-6, 6, self.getVelocity() / 300);
+      gsap.to(loop, { timeScale: self.direction * (1 + Math.abs(v)), duration: .3, overwrite: true });
+      gsap.to(loop, { timeScale: self.direction, duration: 1.2, delay: .3 });
+    } });
+
+    /* statement: words light up as you read */
+    gsap.to('#statement .w', { opacity: 1, stagger: .08, ease: 'none', scrollTrigger: { trigger: '.statement', start: 'top 75%', end: 'bottom 55%', scrub: 1 } });
+
+    /* steps line + dots */
+    gsap.to('.step-line i', { scaleY: 1, ease: 'none', scrollTrigger: { trigger: '.step-list', start: 'top 70%', end: 'bottom 60%', scrub: 1 } });
+    gsap.utils.toArray('.step').forEach(s => {
+      ScrollTrigger.create({ trigger: s, start: 'top 65%', onEnter: () => s.classList.add('on'), onLeaveBack: () => s.classList.remove('on') });
+      gsap.from(s, { y: 40, opacity: 0, duration: .8, scrollTrigger: { trigger: s, start: 'top 85%' } });
+    });
+
+    /* generic reveals */
+    gsap.utils.toArray('[data-reveal]').forEach(el => gsap.from(el, { y: 50, opacity: 0, duration: .9, scrollTrigger: { trigger: el, start: 'top 85%' } }));
+    gsap.utils.toArray('[data-reveal-stagger]').forEach(c => gsap.from(c.children, { y: 60, opacity: 0, duration: .9, stagger: .12, scrollTrigger: { trigger: c, start: 'top 80%' } }));
+
+    /* final big type: opposite-direction text parallax */
+    gsap.fromTo('.big-type.r1', { xPercent: 0 }, { xPercent: -30, ease: 'none', scrollTrigger: { trigger: '.final', start: 'top bottom', end: 'bottom top', scrub: 1 } });
+    gsap.fromTo('.big-type.r2', { xPercent: -30 }, { xPercent: 0, ease: 'none', scrollTrigger: { trigger: '.final', start: 'top bottom', end: 'bottom top', scrub: 1 } });
+
+    /* card tilt on hover */
+    if (window.matchMedia('(pointer: fine)').matches) {
+      document.querySelectorAll('.card').forEach(card => {
+        card.addEventListener('pointermove', e => {
+          const r = card.getBoundingClientRect();
+          gsap.to(card, { rotateY: ((e.clientX - r.left) / r.width - .5) * 10, rotateX: -((e.clientY - r.top) / r.height - .5) * 10, transformPerspective: 900, duration: .4, ease: 'power2.out' });
+        });
+        card.addEventListener('pointerleave', () => gsap.to(card, { rotateX: 0, rotateY: 0, duration: .6, ease: 'power3.out' }));
+      });
+    }
+  });
+
+  /* horizontal pinned features — desktop & tablet only */
+  mm.add('(min-width: 761px) and (prefers-reduced-motion: no-preference)', () => {
+    const track = document.querySelector('.h-track');
+    const dist = () => track.scrollWidth - innerWidth;
+    const tween = gsap.to(track, { x: () => -dist(), ease: 'none', scrollTrigger: { trigger: '.features', start: 'top top', end: () => '+=' + dist(), pin: true, scrub: 1, invalidateOnRefresh: true, anticipatePin: 1 } });
+    gsap.utils.toArray('.card').forEach(card => {
+      gsap.from(card.querySelector('.art'), { y: 60, rotate: 8, opacity: 0, ease: 'none', scrollTrigger: { trigger: card, containerAnimation: tween, start: 'left 95%', end: 'left 45%', scrub: 1 } });
+      gsap.to(card.querySelector('.orb'), { xPercent: -60, ease: 'none', scrollTrigger: { trigger: card, containerAnimation: tween, start: 'left right', end: 'right left', scrub: 1 } });
+    });
+  });
+  mm.add('(max-width: 760px) and (prefers-reduced-motion: no-preference)', () => {
+    gsap.utils.toArray('.card').forEach(card => gsap.from(card, { y: 60, opacity: 0, duration: .8, scrollTrigger: { trigger: card, start: 'top 88%' } }));
+  });
+
+  window.addEventListener('load', () => ScrollTrigger.refresh());
+})();
+</script>
 </body>
 </html>
