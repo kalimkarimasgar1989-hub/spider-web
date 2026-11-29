@@ -5,5 +5,5 @@
 window.SPIDER_CONFIG = {
   CLOUD_API: "",
   CLOUD_MODEL: "llama-3.3-70b-versatile",
-  OWNER: "Mohammed Kaleem"
+  OWNER: "Mohammed Kalim"
 };
