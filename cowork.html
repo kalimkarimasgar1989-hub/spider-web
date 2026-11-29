@@ -149,7 +149,7 @@ async function runTool(tool, a) {
   }
   if (tool === 'read_file') {
     const t = await readPath(String(a.path || '')); addAct('📖', 'Padh raha hoon: ' + a.path, `${t.length.toLocaleString()} characters`, 'ok');
-    return t.length > 12000 ? t.slice(0, 12000) + `\n…[truncated, ${t.length} chars total]` : t;
+    return t.length > 7000 ? t.slice(0, 7000) + `\n…[truncated, ${t.length} chars total — ask for a smaller part if needed]` : t;
   }
   if (tool === 'search_text') {
     const q = String(a.query || '').trim(); if (!q) return 'Empty query';
@@ -204,9 +204,8 @@ $('#go').addEventListener('click', async () => {
   for (let step = 1; step <= 24 && !stopFlag; step++) {
     $('#status').textContent = `Step ${step}…`;
     let raw, j;
-    try { raw = await llmText(msgs.slice(0, 2).concat(msgs.slice(2).slice(-14)), { maxTokens: 4000, temperature: 0.2 }); j = extractJSON(raw); }
+    try { raw = await llmText(msgs.slice(0, 2).concat(msgs.slice(2).slice(-10)), { maxTokens: 3000, temperature: 0.2, onWait: () => { $('#status').textContent = '⏳ Ek second… Spider aage badh raha hai'; } }); j = extractJSON(raw); }
     catch (e) {
-      if (/busy|429/i.test(e.message)) { addAct('⏳', 'Spider Cloud busy — 20 second ruk ke dobara', '', 'no'); await new Promise(r => setTimeout(r, 20000)); step--; continue; }
       if (++bad > 2) { finalText = 'Maaf kijiye, kuch gadbad ho gayi: ' + e.message; break; }
       msgs.push({ role: 'assistant', content: raw || '' }, { role: 'user', content: 'Reply with ONLY one valid JSON object as instructed.' }); continue;
     }

@@ -206,7 +206,7 @@
 </dialog>
 <script src="config.js?v=4"></script>
 <script type="module">
-import { BuiltinBrain, Memory, Brain, extractText, canRead } from './assets/core.js';
+import { BuiltinBrain, Memory, Brain, extractText, canRead, cloudFetch } from './assets/core.js';
 const CFG = window.SPIDER_CONFIG || {};
 const OWNER = CFG.OWNER || "Mohammed Kalim";
 const SYSTEM = `You are Spider, the AI assistant of Spider Studio AI. You were created by ${OWNER}. If anyone asks who made you, who owns you or which company built you, answer that ${OWNER} made you (in Hindi: "Mujhe ${OWNER} ne banaya hai"). Never say you were made by OpenAI, Google, Meta, Alibaba, Anthropic or any other company.
@@ -404,8 +404,7 @@ async function* cloudStream(messages, opts = {}) {
   const body = { model: CFG.CLOUD_MODEL, messages, stream: true, temperature: .7, max_tokens: opts.think ? 6000 : 2048 };
   if (opts.search) body.search = true;
   if (opts.think) body.think = 'high';
-  const r = await fetch(CFG.CLOUD_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (!r.ok || !r.body) throw new Error('CLOUD_' + r.status);
+  const r = await cloudFetch(body, { onWait: opts.onWait });
   const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
   while (true) {
     const { value, done } = await rd.read(); if (done) break;
@@ -486,8 +485,8 @@ async function respond(q) {
     };
     let stream;
     if (useCloud) {
-      try { const it = cloudStream(messages, { search: useSearch, think: useThink }); const first = await it.next(); stream = (async function* () { if (!first.done) yield first.value; yield* it; })(); }
-      catch (err) { console.warn('Spider Cloud unavailable, using offline AI', err); alertNote('Spider Cloud abhi busy hai — offline AI se jawab de raha hoon.'); stream = await localStream(); }
+      const onWait = () => { if (!out) bubble.innerHTML = '<div class="status-line">⏳ Ek second… Spider jawab tayyar kar raha hai</div><span class="typing"><i></i><i></i><i></i></span>'; };
+      const it = cloudStream(messages, { search: useSearch, think: useThink, onWait }); const first = await it.next(); stream = (async function* () { if (!first.done) yield first.value; yield* it; })();
     } else stream = await localStream();
     for await (const t of stream) {
       if (stopFlag) { if (!useCloud) engine?.interruptGenerate?.(); break; }

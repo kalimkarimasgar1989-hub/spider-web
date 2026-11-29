@@ -156,7 +156,8 @@ async function build() {
   let out = '';
   const isFix = /errors aa rahe hain/.test(q);
   try {
-    for await (const t of llmStream(msgs, { maxTokens: 8000, temperature: 0.4 })) {
+    const onWait = () => { $('#genN').textContent = '⏳ Ek second… Spider line mein hai, apne aap aage badhega'; };
+    for await (const t of llmStream(msgs, { maxTokens: 8000, temperature: 0.4, onWait })) {
       out += t; $('#genN').textContent = `${out.length.toLocaleString()} characters likhe`;
     }
     // very long apps: if the code block was cut off, ask Spider to continue (up to 2 times)
@@ -164,7 +165,7 @@ async function build() {
       $('#genT').textContent = 'Code lamba hai — Spider aage likh raha hai…';
       const tail = out.slice(-1500);
       let more = '';
-      for await (const t of llmStream([...msgs, { role: 'assistant', content: out }, { role: 'user', content: 'Your reply was cut off. Continue EXACTLY from where it stopped (do not repeat anything, no intro, no new code fence at the start). The last characters were:\n' + tail }], { maxTokens: 8000, temperature: 0.3 })) { more += t; $('#genN').textContent = `${(out.length + more.length).toLocaleString()} characters likhe`; }
+      for await (const t of llmStream([msgs[0], { role: 'user', content: 'Build request: ' + q }, { role: 'assistant', content: '```html\n…' + out.slice(-3500) }, { role: 'user', content: 'Your reply was cut off. Continue EXACTLY from where it stopped (do not repeat anything, no intro, no new code fence at the start). The last characters were:\n' + tail }], { maxTokens: 8000, temperature: 0.3, onWait })) { more += t; $('#genN').textContent = `${(out.length + more.length).toLocaleString()} characters likhe`; }
       out += more.replace(/^\s*```html\s*/i, '');
     }
     const m = out.match(/```html\s*([\s\S]*?)(```|$)/i);
@@ -181,7 +182,7 @@ async function build() {
     setTimeout(() => { if (myRender === renderId && errs.length && !autoFixed && !busy) { autoFixed = true; toast('App mein error mila — Spider khud theek kar raha hai 🛠', 'ok'); fixErrors(); } }, 3000);
   } catch (e) {
     proj.hist.pop(); renderHist(); $('#ask').value = q;
-    toast(/busy|429/i.test(e.message) ? 'Spider Cloud abhi busy hai — 1 minute baad try karo' : e.message, 'err');
+    toast(e.message, 'err');
     if (!proj.code) $('#empty').style.display = '';
   }
   $('#gen').classList.remove('on'); $('#genN').textContent = '';
