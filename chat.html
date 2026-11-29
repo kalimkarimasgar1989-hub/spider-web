@@ -109,8 +109,9 @@
   <a class="brand" href="index.html"><img src="assets/icon.png" alt=""><span>Spider Web<small>by Mohammed Kalim</small></span></a>
   <div class="hdr-right">
     <select id="model" aria-label="AI model">
-      <option value="Qwen3-1.7B-q4f16_1-MLC">Spider Lite · fast (~1 GB)</option>
-      <option value="Qwen3-4B-q4f16_1-MLC" selected>Spider Smart · best Hindi (~2.3 GB)</option>
+      <option value="cloud">Spider Cloud · fastest ⚡</option>
+      <option value="Qwen3-1.7B-q4f16_1-MLC">Spider Lite · offline (~1 GB)</option>
+      <option value="Qwen3-4B-q4f16_1-MLC">Spider Smart · offline (~2.3 GB)</option>
     </select>
     <button class="pill" id="newChat" title="New chat">＋ <span class="hide-sm">New chat</span></button>
   </div>
@@ -145,7 +146,7 @@
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
     </button>
   </form>
-  <div class="note" id="note">Spider can make mistakes. First message downloads the AI model once (about 2.3 GB, cached for next time).</div>
+  <div class="note" id="note">Spider can make mistakes.</div>
 </footer>
 
 <script src="config.js"></script>
@@ -224,7 +225,9 @@ $('#newChat').addEventListener('click', () => { if (busy) return; history = []; 
 const savedModel = localStorage.getItem('spider-web-model');
 if (savedModel && [...modelSel.options].some(o => o.value === savedModel)) modelSel.value = savedModel;
 modelSel.addEventListener('change', () => { localStorage.setItem('spider-web-model', modelSel.value); engine = null; });
-if (CFG.CLOUD_API) { modelSel.style.display = 'none'; $('#note').textContent = 'Spider can make mistakes. Powered by Spider Cloud.'; }
+if (!CFG.CLOUD_API) { modelSel.querySelector('option[value="cloud"]').remove(); if (modelSel.value === 'cloud') modelSel.value = 'Qwen3-4B-q4f16_1-MLC'; }
+const setNote = () => { $('#note').textContent = modelSel.value === 'cloud' ? 'Spider can make mistakes. Spider Cloud answers instantly — no download needed.' : 'Spider can make mistakes. Offline mode downloads the AI model once (cached for next time).'; };
+setNote(); modelSel.addEventListener('change', setNote);
 
 /* --- speech to text --- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition; const mic = $('#mic'); let rec = null;
@@ -296,16 +299,21 @@ async function ask() {
   const messages = [{ role: 'system', content: SYSTEM }, ...history.slice(-12)];
   let out = '';
   try {
-    let stream;
-    if (CFG.CLOUD_API) stream = cloudStream(messages);
-    else {
+    const useCloud = CFG.CLOUD_API && modelSel.value === 'cloud';
+    const localStream = async () => {
+      if (modelSel.value === 'cloud') modelSel.value = 'Qwen3-4B-q4f16_1-MLC';
       const eng = await getLocalEngine(bubble);
       bubble.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
       const chunks = await eng.chat.completions.create({ messages, stream: true, temperature: .5, top_p: .9, frequency_penalty: .3, max_tokens: 900, extra_body: { enable_thinking: false } });
-      stream = (async function* () { for await (const c of chunks) { const t = c.choices?.[0]?.delta?.content; if (t) yield t; } })();
-    }
+      return (async function* () { for await (const c of chunks) { const t = c.choices?.[0]?.delta?.content; if (t) yield t; } })();
+    };
+    let stream;
+    if (useCloud) {
+      try { const it = cloudStream(messages); const first = await it.next(); stream = (async function* () { if (!first.done) yield first.value; yield* it; })(); }
+      catch (err) { console.warn('Spider Cloud unavailable, using offline AI', err); alertNote('Spider Cloud abhi busy hai — offline AI se jawab de raha hoon.'); stream = await localStream(); }
+    } else stream = await localStream();
     for await (const t of stream) {
-      if (stopFlag) { if (!CFG.CLOUD_API) engine?.interruptGenerate?.(); break; }
+      if (stopFlag) { if (!useCloud) engine?.interruptGenerate?.(); break; }
       out += t; bubble.innerHTML = md(clean(out)); bubble.lastElementChild?.classList.add('cursor');
       if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 160) scroller.scrollTop = scroller.scrollHeight;
     }
