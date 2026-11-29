@@ -438,7 +438,8 @@ async function audioEnergy(c) {
 }
 async function sceneCuts(c) {
   if (!c.video) return [];
-  const t = await run(['-hide_banner', '-i', c.name, '-an', '-vf', "scale=160:-2,select='gt(scene,0.3)',metadata=mode=print:key=lavfi.scene_score", '-f', 'null', '-'], 'scenes');
+  // only keyframes are decoded (encoders put keyframes on scene cuts) — fast even for long videos
+  const t = await run(['-hide_banner', '-skip_frame', 'nokey', '-i', c.name, '-an', '-vf', "scale=160:-2,select='gt(scene,0.25)',metadata=mode=print:key=lavfi.scene_score", '-vsync', '0', '-f', 'null', '-'], 'scenes');
   const out = []; let pt = null;
   for (const l of t.split('\n')) {
     const m = l.match(/pts_time:\s*([\d.]+)/); if (m) pt = +m[1];

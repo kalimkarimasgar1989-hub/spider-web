@@ -497,6 +497,7 @@ async function respond(q) {
     out = clean(out);
     const hv = Memory.harvest(out); out = hv.text;
     bubble.innerHTML = md(out || '…'); decorate(bubble);
+    webSources = webSources.filter(u => !/(^https?:\/\/)?([a-z0-9-]+\.)*exa\.ai/i.test(u));
     if (webSources.length) bubble.insertAdjacentHTML('beforeend', `<div class="websrc">🌐 Web: ${webSources.slice(0, 5).map(u => { let h = u; try { h = new URL(u).hostname.replace(/^www\./, ''); } catch {} return `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(h)}</a>`; }).join('')}</div>`);
     else if (useSearch && modelSel.value === 'cloud') bubble.insertAdjacentHTML('beforeend', '<div class="websrc">🌐 Web search se jawab</div>');
     if (sources.length) bubble.insertAdjacentHTML('beforeend', `<div class="sources">📄 Source: ${sources.map(esc).join(', ')}</div>`);
