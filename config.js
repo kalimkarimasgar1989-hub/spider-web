@@ -4,6 +4,6 @@
 // e.g. "https://spider-api.<your-name>.workers.dev/v1/chat/completions".
 window.SPIDER_CONFIG = {
   CLOUD_API: "https://spider-api.kalimkarimasgar1989.workers.dev/v1/chat/completions",
-  CLOUD_MODEL: "llama-3.3-70b-versatile",
+  CLOUD_MODEL: "openai/gpt-oss-120b",
   OWNER: "Mohammed Kalim"
 };
