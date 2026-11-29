@@ -38,7 +38,15 @@
   </ul>
 
   <h2>3. What we collect</h2>
-  <p>Nothing. The developer runs no servers that receive your content, and the app contains no analytics, telemetry, advertising or tracking code.</p>
+  <p>Nothing. The Windows app sends your content to no server run by the developer, and neither the app nor the website contains analytics, telemetry, advertising or tracking code.</p>
+
+  <h2>3a. Spider Web (the chat website)</h2>
+  <ul>
+    <li><strong>Spider Cloud mode (default):</strong> your messages are sent through a small relay run by the developer on Cloudflare Workers to Groq, which generates the answer. The relay does not store or log your messages. Groq processes them under its own privacy policy (groq.com/privacy-policy). Do not share passwords or other sensitive personal information in the chat.</li>
+    <li><strong>Offline modes (Spider Lite / Spider Smart):</strong> the AI model is downloaded once and runs inside your browser; your messages do not leave your device.</li>
+    <li>Your chat history is saved only in your own browser (local storage). "New chat" or clearing your browser data deletes it.</li>
+    <li>The 🎤 speech-to-text button uses your browser's built-in speech recognition. In Chrome and Edge, your voice may be sent to Google or Microsoft to turn it into text.</li>
+  </ul>
 
   <h2>4. Data storage and deletion</h2>
   <p>All data is stored on your computer: in the app's settings folder, in your Documents folder ("Spider Studio AI") and in the model folder you use. You can delete it at any time by deleting those folders or uninstalling the app.</p>
