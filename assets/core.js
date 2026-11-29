@@ -16,17 +16,28 @@ export function langHint(text) {
 }
 
 /* ---------------- LLM ---------------- */
-export async function* llmStream(messages, { model = MODEL, maxTokens = 1024, temperature = 0.6, signal } = {}) {
+/** POST to Spider Cloud; if it is busy, quietly wait and try again (no error popups). */
+export async function cloudFetch(body, { signal, onWait, tries = 5 } = {}) {
   if (!API) throw new Error('Spider Cloud is not configured');
-  const r = await fetch(API, {
-    method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, messages, stream: true, temperature, max_tokens: maxTokens })
-  });
-  if (!r.ok || !r.body) {
-    let msg = 'Spider Cloud error ' + r.status;
-    try { const j = await r.json(); if (j.error) msg = j.error; } catch {}
-    throw new Error(msg);
+  for (let i = 0; ; i++) {
+    let r;
+    try { r = await fetch(API, { method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+    catch (e) { if (signal?.aborted || i >= 2) throw new Error('Internet connection check karo'); await new Promise(z => setTimeout(z, 2000)); continue; }
+    if (r.ok && r.body) return r;
+    let j = {}; try { j = await r.json(); } catch {}
+    if ((r.status === 429 || r.status >= 500) && i < tries - 1) {
+      const sec = Math.min(20, Math.max(2, +j.retry_after || (r.status === 429 ? 6 : 3)));
+      onWait?.(sec);
+      await new Promise(z => setTimeout(z, sec * 1000));
+      continue;
+    }
+    if (r.status === 413) throw new Error(j.error || 'Ye kaam bahut bada hai — chhote hisson mein karo');
+    throw new Error(r.status === 429 ? 'Spider abhi bahut log use kar rahe hain — 1 minute baad try karo' : (j.error || 'Spider Cloud error ' + r.status));
   }
+}
+
+export async function* llmStream(messages, { model = MODEL, maxTokens = 1024, temperature = 0.6, signal, onWait } = {}) {
+  const r = await cloudFetch({ model, messages, stream: true, temperature, max_tokens: maxTokens }, { signal, onWait });
   const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
   while (true) {
     const { value, done } = await rd.read(); if (done) break;
