@@ -62,6 +62,8 @@
   .msg.ai .bubble { padding-top: 4px; }
   .bubble p + p, .bubble ul, .bubble ol, .bubble pre { margin-top: 10px; }
   .bubble ul, .bubble ol { padding-left: 22px; }
+  .bubble li + li { margin-top: 6px; }
+  .bubble ul.sub { margin-top: 4px; color: var(--muted); }
   .bubble code { font-family: ui-monospace, Consolas, monospace; font-size: .9em; background: rgba(255,255,255,.07); padding: 1px 6px; border-radius: 6px; }
   .bubble pre { background: #0b0914; border: 1px solid var(--line); border-radius: 12px; padding: 14px; overflow-x: auto; }
   .bubble pre code { background: none; padding: 0; }
@@ -149,7 +151,7 @@
   <div class="note" id="note">Spider can make mistakes.</div>
 </footer>
 
-<script src="config.js"></script>
+<script src="config.js?v=3"></script>
 <script type="module">
 const CFG = window.SPIDER_CONFIG || {};
 const OWNER = CFG.OWNER || "Mohammed Kalim";
@@ -182,7 +184,13 @@ function md(src) {
     const inline = t => t.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>');
     for (const l of lines) {
       const ul = l.match(/^\s*[-*•]\s+(.*)/), ol = l.match(/^\s*\d+[.)]\s+(.*)/), h = l.match(/^#{1,4}\s+(.*)/);
-      if (ul || ol) { const tag = ul ? 'ul' : 'ol'; if (list !== tag) { if (list) html += `</${list}>`; html += `<${tag}>`; list = tag; } html += `<li>${inline((ul || ol)[1])}</li>`; continue; }
+      if (ul || ol) {
+        const tag = ul ? 'ul' : 'ol';
+        const indented = /^\s{2,}/.test(l);
+        if (ul && indented && list === 'ol') { html = html.replace(/<\/li>$/, '') + `<ul class="sub"><li>${inline(ul[1])}</li></ul></li>`; continue; }
+        if (list !== tag) { if (list) html += `</${list}>`; const n = ol ? parseInt(l, 10) || 1 : 1; html += tag === 'ol' && n > 1 ? `<ol start="${n}">` : `<${tag}>`; list = tag; }
+        html += `<li>${inline((ul || ol)[1])}</li>`; continue;
+      }
       if (list) { html += `</${list}>`; list = null; }
       if (h) html += `<h3>${inline(h[1])}</h3>`; else if (l.trim()) html += `<p>${inline(l)}</p>`;
     }
@@ -296,7 +304,11 @@ async function ask() {
   if (fixed) { const b = addMsg('ai', ''); await new Promise(r => setTimeout(r, 350)); b.innerHTML = md(fixed); history.push({ role: 'assistant', content: fixed }); save(); return; }
   const bubble = addMsg('ai', '');
   busy = true; stopFlag = false; send.disabled = false; send.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>'; send.setAttribute('aria-label', 'Stop');
-  const messages = [{ role: 'system', content: SYSTEM }, ...history.slice(-12)];
+  const deva = /[\u0900-\u097F]/.test(q);
+  const langHint = deva
+    ? 'The user wrote in Devanagari: reply in clear, simple Hindi using Devanagari script.'
+    : 'The user wrote in Latin letters: reply ONLY in Latin/Roman letters — Roman Hinglish if they mix Hindi words (e.g. "Yeh raha aapka idea"), otherwise English. Do NOT use Devanagari script.';
+  const messages = [{ role: 'system', content: SYSTEM }, ...history.slice(-12), { role: 'system', content: langHint }];
   let out = '';
   try {
     const useCloud = CFG.CLOUD_API && modelSel.value === 'cloud';
