@@ -114,6 +114,7 @@ async function readPath(path) {
 const TOOLS = `Tools (call exactly one per step):
 - list_files {} → all files/folders in the opened folder
 - read_file {"path": "..."} → text content (PDF/Word/text/code supported)
+- search_text {"query": "words to find"} → searches inside all readable files, returns matching lines with file names (use it to find where something is mentioned)
 - write_file {"path": "...", "content": "..."} → create or overwrite a text file (user must approve)
 - make_folder {"path": "..."} → create a folder (user must approve)
 - move_file {"from": "...", "to": "..."} → move/rename a file (user must approve)
@@ -121,6 +122,7 @@ When the work is complete, reply with {"final": "markdown summary for the user"}
 const SYS = `You are Spider Cowork, an AI coworker inside Spider Web (made by Mohammed Kalim). You help with the user's files in the folder they opened.
 ${TOOLS}
 Respond with ONLY one JSON object per step, either {"say":"very short status in the user's language","tool":"<name>","args":{...}} or {"final":"..."}.
+In your FIRST step also include "plan": ["3-6 short steps in the user's language"].
 Rules: read files before summarizing them; never invent file contents; keep reports clear with headings and bullet points; use relative paths exactly as listed; do not delete anything; if no folder/files are open you can still write new files (they will be downloaded).`;
 
 function addAct(icon, title, detail = '', cls = '') {
@@ -148,6 +150,19 @@ async function runTool(tool, a) {
   if (tool === 'read_file') {
     const t = await readPath(String(a.path || '')); addAct('📖', 'Padh raha hoon: ' + a.path, `${t.length.toLocaleString()} characters`, 'ok');
     return t.length > 12000 ? t.slice(0, 12000) + `\n…[truncated, ${t.length} chars total]` : t;
+  }
+  if (tool === 'search_text') {
+    const q = String(a.query || '').trim(); if (!q) return 'Empty query';
+    const terms = q.toLowerCase().split(/\s+/).filter(t => t.length > 1);
+    const files = (await listing()).filter(e => e.kind === 'file' && canRead(e.path) && (e.size || 0) < 8 * 1048576).slice(0, 60);
+    const hits = []; let scanned = 0;
+    for (const f of files) {
+      if (stopFlag || hits.length >= 60) break;
+      let t; try { t = await readPath(f.path); } catch { continue; } scanned++;
+      t.split(/\r?\n/).forEach((line, i) => { if (hits.length < 60) { const l = line.toLowerCase(); if (terms.some(x => l.includes(x))) hits.push(`${f.path}:${i + 1}: ${line.trim().slice(0, 200)}`); } });
+    }
+    addAct('🔎', `Dhoondh raha hoon: “${q}”`, `${scanned} files mein ${hits.length} jagah mila`, 'ok');
+    return hits.length ? hits.join('\n') : `No matches for "${q}" in ${scanned} files.`;
   }
   if (tool === 'write_file') {
     const path = String(a.path || 'spider-output.md'), content = String(a.content ?? '');
@@ -186,7 +201,7 @@ $('#go').addEventListener('click', async () => {
   const where = root ? `Folder open: "${root.name}" (read/write).` : loose.size ? `${loose.size} files selected (read-only).` : 'No folder open.';
   const msgs = [{ role: 'system', content: SYS + '\n' + langHint(task) }, { role: 'user', content: `${where}\nTask: ${task}` }];
   let finalText = '', bad = 0;
-  for (let step = 1; step <= 16 && !stopFlag; step++) {
+  for (let step = 1; step <= 24 && !stopFlag; step++) {
     $('#status').textContent = `Step ${step}…`;
     let raw, j;
     try { raw = await llmText(msgs.slice(0, 2).concat(msgs.slice(2).slice(-14)), { maxTokens: 4000, temperature: 0.2 }); j = extractJSON(raw); }
@@ -196,6 +211,7 @@ $('#go').addEventListener('click', async () => {
       msgs.push({ role: 'assistant', content: raw || '' }, { role: 'user', content: 'Reply with ONLY one valid JSON object as instructed.' }); continue;
     }
     msgs.push({ role: 'assistant', content: JSON.stringify(j) });
+    if (Array.isArray(j.plan) && j.plan.length) { const p = addAct('🗺️', 'Plan', '', 'ok'); p.insertAdjacentHTML('beforeend', `<ol class="d" style="margin:6px 0 0 18px">${j.plan.slice(0, 8).map(x => `<li>${esc(String(x))}</li>`).join('')}</ol>`); }
     if (j.final) { finalText = j.final; break; }
     if (j.say) $('#status').textContent = j.say;
     let result;

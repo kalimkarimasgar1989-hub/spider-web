@@ -119,6 +119,19 @@
   .send { width: 44px; height: 44px; border-radius: 16px; background: var(--grad); display: grid; place-items: center; transition: transform .2s var(--ease-bounce), opacity .2s; }
   .send:hover { transform: scale(1.06); } .send:active { transform: scale(.94); }
   .send:disabled { opacity: .35; cursor: default; transform: none; }
+  .modes { max-width: 820px; margin: 0 auto 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .mode { font-size: 12.5px; padding: 6px 12px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); color: var(--muted); transition: background .2s, color .2s, border-color .2s; }
+  .mode:hover { color: var(--ink); }
+  .mode.on { background: rgba(139,92,246,.22); border-color: rgba(139,92,246,.65); color: #fff; }
+  .pre-wrap { position: relative; }
+  .pre-wrap .cpy { position: absolute; top: 6px; right: 6px; font-size: 11.5px; padding: 3px 9px; border-radius: 8px; background: rgba(255,255,255,.08); color: var(--muted); }
+  .pre-wrap .cpy:hover { color: #fff; background: rgba(255,255,255,.16); }
+  .websrc { margin-top: 8px; font-size: 12px; color: var(--dim); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .websrc a { color: #c4b5fd; text-decoration: none; padding: 2px 8px; border-radius: 999px; background: rgba(139,92,246,.12); }
+  .status-line { font-size: 12.5px; color: var(--dim); margin-bottom: 6px; }
+  #chatList div { cursor: pointer; }
+  #chatList div.cur { border-color: rgba(139,92,246,.6); }
+  #chatList small { color: var(--dim); font-size: 12px; white-space: nowrap; }
   .note { max-width: 820px; margin: 8px auto 0; text-align: center; font-size: 12px; color: var(--dim); }
   @media (max-width: 560px) { .mic span { display: none; } .mic { padding: 0 13px; } .hide-sm { display: none; } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
@@ -132,6 +145,7 @@
   <a class="brand" href="index.html"><img src="assets/icon.png" alt=""><span>Spider Web<small>by Mohammed Kalim</small></span></a>
   <nav class="tabs" aria-label="Spider tools"><a href="chat.html" aria-current="page">💬 Chat</a><a href="video.html">🎬 Video</a><a href="cowork.html">🤝 Cowork</a><a href="code.html">💻 Code</a></nav>
   <div class="hdr-right">
+    <button class="pill" id="chatsBtn" title="Purani chats">🗂 <span class="hide-sm">Chats</span></button>
     <button class="pill" id="memBtn" title="What Spider remembers about you">🧠 <span class="hide-sm">Memory</span></button>
     <select id="model" aria-label="AI model">
       <option value="cloud">Spider Cloud · fastest ⚡</option>
@@ -164,6 +178,7 @@
 </main>
 
 <footer class="composer">
+  <div class="modes"><button type="button" class="mode" id="mWeb" title="Internet se taaza jankari dhoondh ke jawab">🌐 Web search</button><button type="button" class="mode" id="mThink" title="Mushkil sawaal ke liye zyada soch ke jawab (thoda slow)">🧠 Deep think</button></div>
   <div class="attach" id="attach"></div>
   <form class="box" id="form" autocomplete="off">
     <button type="button" class="clip" id="clip" title="Attach a PDF, Word or text file (optional)">📎</button>
@@ -177,6 +192,12 @@
   <div class="note" id="note">Spider can make mistakes.</div>
 </footer>
 
+<dialog id="chatsDlg">
+  <h2>🗂 Aapki chats</h2>
+  <p>Saari baatcheet sirf aapke browser mein save hoti hai.</p>
+  <div class="memlist" id="chatList"></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button class="pill" id="chatsNew">＋ Nayi chat</button><button class="pill" id="chatsClose" style="background:linear-gradient(120deg,#f43f5e,#8b5cf6);border:0">Band karo</button></div>
+</dialog>
 <dialog id="memDlg">
   <h2>🧠 Spider ki yaadein</h2>
   <p>Jo baatein aap batate ho (naam, channel, pasand), Spider unhe yahan yaad rakhta hai — sirf aapke browser mein. Galat ho to hata do.</p>
@@ -233,25 +254,67 @@ function md(src) {
 }
 
 /* --- state --- */
-let history = []; try { history = JSON.parse(localStorage.getItem('spider-web-chat') || '[]'); } catch {}
-const save = () => { try { localStorage.setItem('spider-web-chat', JSON.stringify(history.slice(-40))); } catch {} };
+/* conversations: many chats, saved in this browser */
+const CHATS = 'spider-web-chats', CUR = 'spider-web-cur';
+let chats = []; try { chats = JSON.parse(localStorage.getItem(CHATS) || '[]'); } catch {}
+const titleOf = h => (h.find(m => m.role === 'user')?.content || 'Nayi chat').replace(/\s+/g, ' ').slice(0, 60);
+try { const old = JSON.parse(localStorage.getItem('spider-web-chat') || '[]'); if (old.length && !chats.length) { chats = [{ id: 'c' + Date.now().toString(36), title: titleOf(old), at: Date.now(), msgs: old }]; localStorage.setItem(CUR, chats[0].id); } localStorage.removeItem('spider-web-chat'); } catch {}
+let curChat = chats.find(c => c.id === localStorage.getItem(CUR)) || null;
+let history = curChat ? curChat.msgs.slice() : [];
+const save = () => {
+  try {
+    if (!history.length) { if (curChat) { chats = chats.filter(c => c !== curChat); curChat = null; localStorage.removeItem(CUR); localStorage.setItem(CHATS, JSON.stringify(chats)); } return; }
+    if (!curChat) { curChat = { id: 'c' + Date.now().toString(36), title: '', at: Date.now(), msgs: [] }; }
+    curChat.msgs = history.slice(-60); curChat.title = curChat.title || titleOf(history); curChat.at = Date.now();
+    chats = [curChat, ...chats.filter(c => c.id !== curChat.id)].slice(0, 50);
+    localStorage.setItem(CHATS, JSON.stringify(chats)); localStorage.setItem(CUR, curChat.id);
+  } catch {}
+};
 let engine = null, loadingModel = null, busy = false, stopFlag = false;
 
+function decorate(b) {
+  b.querySelectorAll('pre').forEach(p => { if (p.parentElement.classList.contains('pre-wrap')) return; const w = document.createElement('div'); w.className = 'pre-wrap'; p.replaceWith(w); w.appendChild(p); w.insertAdjacentHTML('beforeend', '<button class="cpy" data-act="cpcode">Copy</button>'); });
+}
 function addMsg(role, text) {
   $('#welcome')?.remove();
   const el = document.createElement('div');
   el.className = 'msg ' + (role === 'user' ? 'user' : 'ai');
-  el.innerHTML = `<div class="av">${role === 'user' ? 'You' : '🕷'}</div><div><div class="bubble"></div>${role === 'user' ? '' : '<div class="tools"><button data-act="copy">Copy</button><button data-act="speak">🔊 Suno</button></div>'}</div>`;
+  el.innerHTML = `<div class="av">${role === 'user' ? 'You' : '🕷'}</div><div><div class="bubble"></div>${role === 'user' ? '' : '<div class="tools"><button data-act="copy">Copy</button><button data-act="speak">🔊 Suno</button><button data-act="regen">🔄 Dobara</button></div>'}</div>`;
   const b = el.querySelector('.bubble');
-  if (role === 'user') b.textContent = text; else b.innerHTML = text ? md(text) : '<span class="typing"><i></i><i></i><i></i></span>';
+  if (role === 'user') b.textContent = text; else { b.innerHTML = text ? md(text) : '<span class="typing"><i></i><i></i><i></i></span>'; if (text) decorate(b); }
   thread.appendChild(el); scroller.scrollTop = scroller.scrollHeight;
   return b;
 }
 history.forEach(m => addMsg(m.role, m.content));
 
+/* chats list */
+const chatsDlg = $('#chatsDlg');
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'abhi' : m < 60 ? m + ' min' : m < 1440 ? Math.round(m / 60) + ' ghante' : Math.round(m / 1440) + ' din'; };
+function renderChats() {
+  $('#chatList').innerHTML = chats.length ? chats.map(c => `<div data-id="${c.id}" class="${curChat && c.id === curChat.id ? 'cur' : ''}"><span>💬 ${esc(c.title || 'Chat')}</span><small>${ago(c.at)}</small><button data-del="${c.id}" title="Delete">🗑</button></div>`).join('') : '<div><span class="dim">Abhi koi purani chat nahi.</span></div>';
+}
+$('#chatsBtn').addEventListener('click', () => { renderChats(); chatsDlg.showModal(); });
+$('#chatsClose').addEventListener('click', () => chatsDlg.close());
+$('#chatsNew').addEventListener('click', () => $('#newChat').click());
+$('#chatList').addEventListener('click', e => {
+  if (busy) return;
+  const del = e.target.closest('button[data-del]');
+  if (del) { chats = chats.filter(c => c.id !== del.dataset.del); try { localStorage.setItem(CHATS, JSON.stringify(chats)); } catch {} if (curChat && curChat.id === del.dataset.del) { localStorage.removeItem(CUR); location.reload(); return; } renderChats(); return; }
+  const row = e.target.closest('div[data-id]'); if (!row) return;
+  localStorage.setItem(CUR, row.dataset.id); location.reload();
+});
+
+/* modes: web search + deep think */
+let webOn = false, thinkOn = false;
+$('#mWeb').addEventListener('click', e => { webOn = !webOn; e.currentTarget.classList.toggle('on', webOn); });
+$('#mThink').addEventListener('click', e => { thinkOn = !thinkOn; e.currentTarget.classList.toggle('on', thinkOn); });
+const NEEDS_WEB = /\b(news|khabar|latest|aaj|today|tonight|kal ka|abhi|current|currently|is saal|this year|20(2[5-9]|3\d)|price|prices|kimat|keemat|rate|score|match|weather|mausam|release date|launch|trending|stock|share price|election|result|who won|kaun jeeta)\b|आज|ताज़ा|खबर|कीमत|मौसम/i;
+
 thread.addEventListener('click', e => {
   const btn = e.target.closest('button'); if (!btn) return;
   if (btn.dataset.q) { input.value = btn.dataset.q; ask(); return; }
+  if (btn.dataset.act === 'cpcode') { navigator.clipboard?.writeText(btn.parentElement.querySelector('pre').innerText); btn.textContent = 'Copied ✓'; setTimeout(() => btn.textContent = 'Copy', 1200); return; }
+  if (btn.dataset.act === 'regen') { regen(btn.closest('.msg')); return; }
   const text = btn.closest('.msg')?.querySelector('.bubble')?.innerText || '';
   if (btn.dataset.act === 'copy') { navigator.clipboard?.writeText(text); btn.textContent = 'Copied ✓'; setTimeout(() => btn.textContent = 'Copy', 1200); }
   if (btn.dataset.act === 'speak' && 'speechSynthesis' in window) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = /[ऀ-ॿ]/.test(text) ? 'hi-IN' : 'en-IN'; speechSynthesis.speak(u); }
@@ -262,7 +325,7 @@ const syncSend = () => { send.disabled = !busy && !input.value.trim(); };
 input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 200) + 'px'; syncSend(); });
 input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!busy) ask(); } });
 form.addEventListener('submit', e => { e.preventDefault(); if (busy) { stopFlag = true; return; } ask(); });
-$('#newChat').addEventListener('click', async () => { if (busy) return; history = []; save(); for (const a of attached) { try { await Brain.remove(a.docId); } catch {} } attached = []; sessionStorage.removeItem('spider-attached'); location.reload(); });
+$('#newChat').addEventListener('click', async () => { if (busy) return; localStorage.removeItem(CUR); for (const a of attached) { try { await Brain.remove(a.docId); } catch {} } attached = []; sessionStorage.removeItem('spider-attached'); location.reload(); });
 const savedModel = localStorage.getItem('spider-web-model');
 if (savedModel && [...modelSel.options].some(o => o.value === savedModel)) modelSel.value = savedModel;
 modelSel.addEventListener('change', () => { localStorage.setItem('spider-web-model', modelSel.value); engine = null; });
@@ -336,14 +399,18 @@ async function getLocalEngine(statusBubble) {
   return engine;
 }
 
-async function* cloudStream(messages) {
-  const r = await fetch(CFG.CLOUD_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: CFG.CLOUD_MODEL, messages, stream: true, temperature: .7 }) });
+let webSources = [];
+async function* cloudStream(messages, opts = {}) {
+  const body = { model: CFG.CLOUD_MODEL, messages, stream: true, temperature: .7, max_tokens: opts.think ? 6000 : 2048 };
+  if (opts.search) body.search = true;
+  if (opts.think) body.think = 'high';
+  const r = await fetch(CFG.CLOUD_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!r.ok || !r.body) throw new Error('CLOUD_' + r.status);
   const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
   while (true) {
     const { value, done } = await rd.read(); if (done) break;
     buf += dec.decode(value, { stream: true }); const lines = buf.split('\n'); buf = lines.pop();
-    for (const l of lines) { const d = l.replace(/^data:\s*/, '').trim(); if (!d || d === '[DONE]') continue; try { const j = JSON.parse(d); const t = j.choices?.[0]?.delta?.content; if (t) yield t; } catch {} }
+    for (const l of lines) { const d = l.replace(/^data:\s*/, '').trim(); if (!d || d === '[DONE]') continue; try { const j = JSON.parse(d); if (Array.isArray(j.sources)) webSources = j.sources; const t = j.choices?.[0]?.delta?.content; if (t) yield t; } catch {} }
   }
 }
 
@@ -368,6 +435,18 @@ async function ask() {
   addMsg('user', q); history.push({ role: 'user', content: q }); save();
   const fixed = identityAnswer(q);
   if (fixed) { const b = addMsg('ai', ''); await new Promise(r => setTimeout(r, 350)); b.innerHTML = md(fixed); history.push({ role: 'assistant', content: fixed }); save(); return; }
+  return respond(q);
+}
+
+async function regen(msgEl) {
+  if (busy || msgEl !== thread.lastElementChild) { if (!busy) alertNote('Sirf aakhri jawab dobara ban sakta hai'); return; }
+  const lastUser = [...history].reverse().find(m => m.role === 'user'); if (!lastUser) return;
+  if (history[history.length - 1]?.role === 'assistant') history.pop();
+  msgEl.remove(); save();
+  return respond(lastUser.content);
+}
+
+async function respond(q) {
   const bubble = addMsg('ai', '');
   busy = true; stopFlag = false; send.disabled = false; send.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>'; send.setAttribute('aria-label', 'Stop');
   const deva = /[\u0900-\u097F]/.test(q);
@@ -393,6 +472,9 @@ async function ask() {
   } catch (e) { console.warn('brain', e); }
   const messages = [{ role: 'system', content: SYSTEM + '\n\n' + Memory.instruction + (ctx.length ? '\n\n' + ctx.join('\n\n') : '') }, ...history.slice(-12), { role: 'system', content: langHint }];
   let out = '';
+  const useSearch = webOn || NEEDS_WEB.test(q), useThink = thinkOn;
+  webSources = [];
+  if (CFG.CLOUD_API && modelSel.value === 'cloud' && (useSearch || useThink)) bubble.innerHTML = `<div class="status-line">${useSearch ? '🌐 Internet pe dhoondh raha hoon…' : '🧠 Gehraai se soch raha hoon…'}</div><span class="typing"><i></i><i></i><i></i></span>`;
   try {
     const useCloud = CFG.CLOUD_API && modelSel.value === 'cloud';
     const localStream = async () => {
@@ -404,7 +486,7 @@ async function ask() {
     };
     let stream;
     if (useCloud) {
-      try { const it = cloudStream(messages); const first = await it.next(); stream = (async function* () { if (!first.done) yield first.value; yield* it; })(); }
+      try { const it = cloudStream(messages, { search: useSearch, think: useThink }); const first = await it.next(); stream = (async function* () { if (!first.done) yield first.value; yield* it; })(); }
       catch (err) { console.warn('Spider Cloud unavailable, using offline AI', err); alertNote('Spider Cloud abhi busy hai — offline AI se jawab de raha hoon.'); stream = await localStream(); }
     } else stream = await localStream();
     for await (const t of stream) {
@@ -414,7 +496,9 @@ async function ask() {
     }
     out = clean(out);
     const hv = Memory.harvest(out); out = hv.text;
-    bubble.innerHTML = md(out || '…');
+    bubble.innerHTML = md(out || '…'); decorate(bubble);
+    if (webSources.length) bubble.insertAdjacentHTML('beforeend', `<div class="websrc">🌐 Web: ${webSources.slice(0, 5).map(u => { let h = u; try { h = new URL(u).hostname.replace(/^www\./, ''); } catch {} return `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(h)}</a>`; }).join('')}</div>`);
+    else if (useSearch && modelSel.value === 'cloud') bubble.insertAdjacentHTML('beforeend', '<div class="websrc">🌐 Web search se jawab</div>');
     if (sources.length) bubble.insertAdjacentHTML('beforeend', `<div class="sources">📄 Source: ${sources.map(esc).join(', ')}</div>`);
     if (hv.saved.length) bubble.insertAdjacentHTML('beforeend', `<div class="memnote">🧠 Yaad rakh liya: ${hv.saved.map(esc).join(' · ')}</div>`);
     history.push({ role: 'assistant', content: out }); save();

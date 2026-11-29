@@ -29,6 +29,9 @@
   .gen.on { display: grid; }
   .gen .spin { width: 42px; height: 42px; border-radius: 50%; border: 3px solid rgba(255,255,255,.15); border-top-color: var(--rose); animation: sp 1s linear infinite; margin: 0 auto 12px; }
   @keyframes sp { to { transform: rotate(360deg); } }
+  .errbar { display: none; align-items: center; gap: 10px; margin-bottom: 10px; padding: 8px 12px; border-radius: 12px; background: rgba(244,63,94,.1); border: 1px solid rgba(244,63,94,.4); color: #fda4af; font-size: 13.5px; }
+  .errbar.on { display: flex; }
+  .errbar span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -56,10 +59,12 @@
         <button class="t on" data-v="preview">▶ Preview</button><button class="t" data-v="code">&lt;/&gt; Code</button>
         <span class="sp"></span>
         <button class="btn sm" id="apply" style="display:none">Code chalao</button>
+        <button class="btn sm" id="back" disabled title="Pichla version wapas lao">↶ Pichla</button>
         <button class="btn sm" id="open" disabled>↗ Naye tab mein</button>
         <button class="btn sm" id="copy" disabled>Copy</button>
         <button class="btn sm primary" id="dl" disabled>⬇ HTML</button>
       </div>
+      <div class="errbar" id="errbar"><span id="errT"></span><button class="btn sm primary" id="fixBtn">🛠 Auto-fix</button></div>
       <div class="frame" id="frame">
         <div class="empty" id="empty"><div><div style="font-size:40px">🕸️</div><b>Yahan aapka app chalega</b><div class="dim">Left mein likho kya banana hai</div></div></div>
         <div class="gen" id="gen"><div><div class="spin"></div><b id="genT">Spider code likh raha hai…</b><div class="dim" id="genN"></div></div></div>
@@ -88,14 +93,34 @@ Rules:
 - Save user data in localStorage when useful. No alert() popups.
 - When changing an existing app, return the FULL updated file, keeping everything that already works.`;
 
+/* error catcher injected only into the preview (not into downloads) */
+const CATCH = `<script>(function(){var s=function(m){try{parent.postMessage({spiderErr:String(m).slice(0,300)},'*')}catch(e){}};addEventListener('error',function(e){s((e.message||'Error')+(e.lineno?' (line '+e.lineno+')':''))});addEventListener('unhandledrejection',function(e){s('Promise: '+(e.reason&&e.reason.message||e.reason))});var ce=console.error;console.error=function(){s([].map.call(arguments,String).join(' '));ce.apply(console,arguments)}})();<\/script>`;
+let errs = [], autoFixed = false, renderId = 0;
 function render(code) {
   $('#empty').style.display = code ? 'none' : '';
+  errs = []; showErrs(); renderId++;
   let f = $('#frame iframe');
   if (!code) { f?.remove(); return; }
   if (!f) { f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts allow-forms allow-pointer-lock allow-popups allow-modals'); f.title = 'App preview'; $('#frame').appendChild(f); }
-  f.srcdoc = code;
+  f.srcdoc = /<head[^>]*>/i.test(code) ? code.replace(/<head[^>]*>/i, m => m + CATCH) : CATCH + code;
   ['#open', '#copy', '#dl'].forEach(s => $(s).disabled = false);
+  $('#back').disabled = !(proj.versions || []).length;
 }
+window.addEventListener('message', e => {
+  const f = $('#frame iframe'); if (!f || e.source !== f.contentWindow || !e.data || !e.data.spiderErr) return;
+  if (errs.length < 8 && !errs.includes(e.data.spiderErr)) { errs.push(e.data.spiderErr); showErrs(); }
+});
+function showErrs() { $('#errbar').classList.toggle('on', errs.length > 0); $('#errT').textContent = errs.length ? `⚠️ App mein ${errs.length} error: ${errs[0]}` : ''; }
+$('#fixBtn').addEventListener('click', () => fixErrors());
+function fixErrors() {
+  if (busy || !errs.length) return;
+  $('#ask').value = 'App mein ye errors aa rahe hain, inhe theek karo (baaki sab waisa hi rakho):\n' + errs.map(x => '- ' + x).join('\n');
+  build();
+}
+$('#back').addEventListener('click', () => {
+  const v = (proj.versions || []).pop(); if (!v) return;
+  proj.code = v; proj.hist.push({ role: 'assistant', content: '↶ Pichla version wapas laaya' }); save(); render(v); renderHist(); $('#codeView').value = v; toast('Pichla version wapas aa gaya', 'ok');
+});
 function renderHist() {
   $('#hist').innerHTML = proj.hist.map(h => `<div class="${h.role === 'assistant' ? 'ai' : ''}">${esc(h.role === 'assistant' ? '🕷 ' + h.content : h.content)}</div>`).join('');
   $('#hist').scrollTop = 1e6;
@@ -110,7 +135,7 @@ function view(v) {
 document.querySelectorAll('.vtabs .t').forEach(t => t.addEventListener('click', () => view(t.dataset.v)));
 $('#apply').addEventListener('click', () => { proj.code = $('#codeView').value; save(); render(proj.code); view('preview'); toast('Aapka code chal raha hai', 'ok'); });
 document.querySelectorAll('.chip[data-c]').forEach(b => b.addEventListener('click', () => { $('#ask').value = b.dataset.c; $('#ask').focus(); }));
-$('#newP').addEventListener('click', () => { if (proj.code && !confirmNew()) return; proj = { code: '', hist: [] }; save(); render(''); renderHist(); $('#codeView').value = ''; });
+$('#newP').addEventListener('click', () => { if (proj.code && !confirmNew()) return; proj = { code: '', hist: [], versions: [] }; save(); render(''); renderHist(); $('#codeView').value = ''; });
 function confirmNew() { const b = $('#newP'); if (b.dataset.sure) { delete b.dataset.sure; b.textContent = 'Naya project'; return true; } b.dataset.sure = 1; b.textContent = 'Pakka? Dobara dabao'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Naya project'; }, 3000); return false; }
 $('#open').addEventListener('click', () => { const w = window.open(URL.createObjectURL(new Blob([proj.code], { type: 'text/html' })), '_blank'); if (!w) toast('Popup block hua — download karke kholo'); });
 $('#copy').addEventListener('click', () => { navigator.clipboard?.writeText(proj.code); toast('Code copy ho gaya', 'ok'); });
@@ -129,17 +154,31 @@ async function build() {
   proj.hist.slice(-8, -1).forEach(h => msgs.push({ role: h.role, content: h.content }));
   msgs.push({ role: 'user', content: proj.code ? `Here is the current app:\n\`\`\`html\n${proj.code}\n\`\`\`\n\nChange request: ${q}` : q });
   let out = '';
+  const isFix = /errors aa rahe hain/.test(q);
   try {
     for await (const t of llmStream(msgs, { maxTokens: 8000, temperature: 0.4 })) {
       out += t; $('#genN').textContent = `${out.length.toLocaleString()} characters likhe`;
+    }
+    // very long apps: if the code block was cut off, ask Spider to continue (up to 2 times)
+    for (let k = 0; k < 2 && /```html/i.test(out) && !/```html[\s\S]*?```/i.test(out); k++) {
+      $('#genT').textContent = 'Code lamba hai — Spider aage likh raha hai…';
+      const tail = out.slice(-1500);
+      let more = '';
+      for await (const t of llmStream([...msgs, { role: 'assistant', content: out }, { role: 'user', content: 'Your reply was cut off. Continue EXACTLY from where it stopped (do not repeat anything, no intro, no new code fence at the start). The last characters were:\n' + tail }], { maxTokens: 8000, temperature: 0.3 })) { more += t; $('#genN').textContent = `${(out.length + more.length).toLocaleString()} characters likhe`; }
+      out += more.replace(/^\s*```html\s*/i, '');
     }
     const m = out.match(/```html\s*([\s\S]*?)(```|$)/i);
     const code = (m ? m[1] : out).trim();
     if (!/<html|<body|<canvas|<div|<script/i.test(code)) throw new Error('Spider ne code nahi diya — dobara try karo');
     const note = out.replace(/```html[\s\S]*?(```|$)/i, '').trim().split('\n').filter(Boolean).pop() || 'Ho gaya!';
+    if (proj.code) { proj.versions = (proj.versions || []).concat(proj.code).slice(-8); }
     proj.code = code; proj.hist.push({ role: 'assistant', content: note.slice(0, 300) }); save();
     render(code); renderHist(); $('#codeView').value = code;
     $('#status').textContent = 'Ready ✓';
+    // auto-check: if the new app throws errors, fix them once automatically
+    if (!isFix) autoFixed = false;
+    const myRender = renderId;
+    setTimeout(() => { if (myRender === renderId && errs.length && !autoFixed && !busy) { autoFixed = true; toast('App mein error mila — Spider khud theek kar raha hai 🛠', 'ok'); fixErrors(); } }, 3000);
   } catch (e) {
     proj.hist.pop(); renderHist(); $('#ask').value = q;
     toast(/busy|429/i.test(e.message) ? 'Spider Cloud abhi busy hai — 1 minute baad try karo' : e.message, 'err');
