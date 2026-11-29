@@ -86,6 +86,27 @@
   .bar i { display: block; height: 100%; width: 0; background: var(--grad); border-radius: 99px; transition: width .3s var(--ease-out); }
   .warn { border-color: rgba(245,158,11,.4); }
 
+  .tabs { display: flex; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px; overflow-x: auto; }
+  .tabs a { text-decoration: none; padding: 7px 13px; border-radius: 999px; font-size: 13.5px; color: var(--muted); white-space: nowrap; transition: background .2s, color .2s; }
+  .tabs a:hover { color: var(--ink); background: var(--panel2); }
+  .tabs a[aria-current="page"] { background: var(--grad); color: #fff; }
+  @media (max-width: 900px) { header { flex-wrap: wrap; } .tabs { order: 3; width: 100%; } }
+  .sources { margin-top: 8px; font-size: 12px; color: var(--dim); }
+  .memnote { margin-top: 8px; font-size: 12px; color: #c4b5fd; }
+  .attach { display: none; max-width: 820px; margin: 0 auto 8px; gap: 6px; flex-wrap: wrap; }
+  .attach.on { display: flex; }
+  .attach span { font-size: 12.5px; padding: 6px 10px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); color: var(--muted); }
+  .attach span button { margin-left: 6px; color: var(--dim); }
+  .clip { width: 44px; height: 44px; border-radius: 16px; display: grid; place-items: center; font-size: 18px; transition: background .2s; }
+  .clip:hover { background: var(--panel2); }
+  dialog { margin: auto; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 20px; padding: 22px; width: min(520px, 92vw); }
+  dialog::backdrop { background: rgba(0,0,0,.6); backdrop-filter: blur(4px); }
+  dialog h2 { font-size: 20px; margin-bottom: 6px; }
+  dialog p { color: var(--muted); font-size: 14px; margin-bottom: 14px; }
+  .memlist { display: grid; gap: 8px; max-height: 50vh; overflow: auto; margin-bottom: 14px; }
+  .memlist div { display: flex; gap: 10px; align-items: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+  .memlist div span { flex: 1; }
+  .memlist button { color: #fda4af; font-size: 13px; }
   footer.composer { position: relative; z-index: 2; padding: 12px clamp(12px, 3vw, 24px) calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--bg) 30%); }
   .box { max-width: 820px; margin: 0 auto; display: flex; align-items: flex-end; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 8px; transition: border-color .25s var(--ease-out), box-shadow .25s; }
   .box:focus-within { border-color: rgba(139,92,246,.55); box-shadow: 0 0 0 4px rgba(139,92,246,.12); }
@@ -109,7 +130,9 @@
 
 <header>
   <a class="brand" href="index.html"><img src="assets/icon.png" alt=""><span>Spider Web<small>by Mohammed Kalim</small></span></a>
+  <nav class="tabs" aria-label="Spider tools"><a href="chat.html" aria-current="page">💬 Chat</a><a href="video.html">🎬 Video</a><a href="cowork.html">🤝 Cowork</a><a href="code.html">💻 Code</a></nav>
   <div class="hdr-right">
+    <button class="pill" id="memBtn" title="What Spider remembers about you">🧠 <span class="hide-sm">Memory</span></button>
     <select id="model" aria-label="AI model">
       <option value="cloud">Spider Cloud · fastest ⚡</option>
       <option value="Qwen3-1.7B-q4f16_1-MLC">Spider Lite · offline (~1 GB)</option>
@@ -141,7 +164,10 @@
 </main>
 
 <footer class="composer">
+  <div class="attach" id="attach"></div>
   <form class="box" id="form" autocomplete="off">
+    <button type="button" class="clip" id="clip" title="Attach a PDF, Word or text file (optional)">📎</button>
+    <input type="file" id="fileIn" hidden multiple accept=".pdf,.docx,.txt,.md,.csv,.json,.html,.srt,.js,.py">
     <textarea id="input" rows="1" placeholder="Spider se kuch bhi poochho…" aria-label="Message"></textarea>
     <button type="button" class="mic" id="mic" title="Bolkar likho (speech to text)">🎤 <span>Bolo</span></button>
     <button type="submit" class="send" id="send" aria-label="Send" disabled>
@@ -151,8 +177,15 @@
   <div class="note" id="note">Spider can make mistakes.</div>
 </footer>
 
-<script src="config.js?v=3"></script>
+<dialog id="memDlg">
+  <h2>🧠 Spider ki yaadein</h2>
+  <p>Jo baatein aap batate ho (naam, channel, pasand), Spider unhe yahan yaad rakhta hai — sirf aapke browser mein. Galat ho to hata do.</p>
+  <div class="memlist" id="memList"></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button class="pill" id="memClear">Sab bhool jao</button><button class="pill" id="memClose" style="background:linear-gradient(120deg,#f43f5e,#8b5cf6);border:0">Theek hai</button></div>
+</dialog>
+<script src="config.js?v=4"></script>
 <script type="module">
+import { BuiltinBrain, Memory, Brain, extractText, canRead } from './assets/core.js';
 const CFG = window.SPIDER_CONFIG || {};
 const OWNER = CFG.OWNER || "Mohammed Kalim";
 const SYSTEM = `You are Spider, the AI assistant of Spider Studio AI. You were created by ${OWNER}. If anyone asks who made you, who owns you or which company built you, answer that ${OWNER} made you (in Hindi: "Mujhe ${OWNER} ne banaya hai"). Never say you were made by OpenAI, Google, Meta, Alibaba, Anthropic or any other company.
@@ -229,13 +262,46 @@ const syncSend = () => { send.disabled = !busy && !input.value.trim(); };
 input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 200) + 'px'; syncSend(); });
 input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!busy) ask(); } });
 form.addEventListener('submit', e => { e.preventDefault(); if (busy) { stopFlag = true; return; } ask(); });
-$('#newChat').addEventListener('click', () => { if (busy) return; history = []; save(); location.reload(); });
+$('#newChat').addEventListener('click', async () => { if (busy) return; history = []; save(); for (const a of attached) { try { await Brain.remove(a.docId); } catch {} } attached = []; sessionStorage.removeItem('spider-attached'); location.reload(); });
 const savedModel = localStorage.getItem('spider-web-model');
 if (savedModel && [...modelSel.options].some(o => o.value === savedModel)) modelSel.value = savedModel;
 modelSel.addEventListener('change', () => { localStorage.setItem('spider-web-model', modelSel.value); engine = null; });
 if (!CFG.CLOUD_API) { modelSel.querySelector('option[value="cloud"]').remove(); if (modelSel.value === 'cloud') modelSel.value = 'Qwen3-4B-q4f16_1-MLC'; }
 const setNote = () => { $('#note').textContent = modelSel.value === 'cloud' ? 'Spider can make mistakes. Spider Cloud answers instantly — no download needed.' : 'Spider can make mistakes. Offline mode downloads the AI model once (cached for next time).'; };
 setNote(); modelSel.addEventListener('change', setNote);
+
+/* --- memory panel --- */
+const memDlg = $('#memDlg');
+function renderMem() {
+  const l = Memory.all();
+  $('#memList').innerHTML = l.length ? l.map((m, i) => `<div><span>${esc(m)}</span><button data-i="${i}">Hatao</button></div>`).join('') : '<div><span class="dim">Abhi kuch yaad nahi. Bas baat karo — jaise "Mera naam Ravi hai, main gaming channel chalata hoon".</span></div>';
+}
+$('#memBtn').addEventListener('click', () => { renderMem(); memDlg.showModal(); });
+$('#memClose').addEventListener('click', () => memDlg.close());
+$('#memClear').addEventListener('click', () => { Memory.clear(); renderMem(); });
+$('#memList').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) { Memory.remove(+b.dataset.i); renderMem(); } });
+
+/* --- optional file attachments (like ChatGPT 📎) --- */
+let attached = []; // {name, docId}
+try { attached = JSON.parse(sessionStorage.getItem('spider-attached') || '[]'); } catch {}
+const fileIn = $('#fileIn');
+function renderAttach() {
+  const box = $('#attach'); box.classList.toggle('on', attached.length > 0);
+  box.innerHTML = attached.map((a, i) => `<span>📄 ${esc(a.name)}<button data-i="${i}" title="Remove">✕</button></span>`).join('');
+  sessionStorage.setItem('spider-attached', JSON.stringify(attached));
+}
+renderAttach();
+$('#clip').addEventListener('click', () => fileIn.click());
+$('#attach').addEventListener('click', async e => { const b = e.target.closest('button[data-i]'); if (!b) return; const [a] = attached.splice(+b.dataset.i, 1); renderAttach(); try { await Brain.remove(a.docId); } catch {} });
+fileIn.addEventListener('change', async () => {
+  for (const f of fileIn.files) {
+    if (!canRead(f.name)) { alertNote(f.name + ': ye file type abhi support nahi hai'); continue; }
+    alertNote('📄 ' + f.name + ' padh raha hoon…');
+    try { const text = await extractText(f); const r = await Brain.add(f.name, text, 'attachment'); attached.push({ name: f.name, docId: r.id }); renderAttach(); alertNote('✅ ' + f.name + ' ready — ab iske baare mein poochho'); }
+    catch (err) { alertNote('❌ ' + f.name + ': ' + (err.message || err)); }
+  }
+  fileIn.value = '';
+});
 
 /* --- speech to text --- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition; const mic = $('#mic'); let rec = null;
@@ -308,7 +374,24 @@ async function ask() {
   const langHint = deva
     ? 'The user wrote in Devanagari: reply in clear, simple Hindi using Devanagari script.'
     : 'The user wrote in Latin letters: reply ONLY in Latin/Roman letters — Roman Hinglish if they mix Hindi words (e.g. "Yeh raha aapka idea"), otherwise English. Do NOT use Devanagari script.';
-  const messages = [{ role: 'system', content: SYSTEM }, ...history.slice(-12), { role: 'system', content: langHint }];
+  const ctx = [];
+  const memP = Memory.prompt(); if (memP) ctx.push(memP);
+  let sources = [];
+  try {
+    const built = await BuiltinBrain.search(q, 3);
+    if (built.length) { ctx.push('Spider Brain (built-in knowledge, use if relevant):\n' + built.map(h => '- ' + h.text).join('\n')); }
+    if (attached.length) {
+      const ids = new Set(attached.map(a => a.docId));
+      const hits = (await Brain.search(q, 12)).filter(h => ids.has(h.docId)).slice(0, 5);
+      if (hits.length) { ctx.push('Excerpts from files the user attached (cite them like [1]):\n' + Brain.format(hits)); sources = [...new Set(hits.map(h => h.doc))]; }
+      else if (/\b(summar|summary|saar|file|pdf|document|doc)\w*/i.test(q)) {
+        const all = await Brain.search(attached.map(a => a.name).join(' ') + ' ' + q, 6);
+        const pick = all.filter(h => ids.has(h.docId)).slice(0, 4);
+        if (pick.length) { ctx.push('Excerpts from files the user attached:\n' + Brain.format(pick)); sources = [...new Set(pick.map(h => h.doc))]; }
+      }
+    }
+  } catch (e) { console.warn('brain', e); }
+  const messages = [{ role: 'system', content: SYSTEM + '\n\n' + Memory.instruction + (ctx.length ? '\n\n' + ctx.join('\n\n') : '') }, ...history.slice(-12), { role: 'system', content: langHint }];
   let out = '';
   try {
     const useCloud = CFG.CLOUD_API && modelSel.value === 'cloud';
@@ -326,11 +409,14 @@ async function ask() {
     } else stream = await localStream();
     for await (const t of stream) {
       if (stopFlag) { if (!useCloud) engine?.interruptGenerate?.(); break; }
-      out += t; bubble.innerHTML = md(clean(out)); bubble.lastElementChild?.classList.add('cursor');
+      out += t; bubble.innerHTML = md(clean(out).replace(/<<\s*remember[\s\S]*$/i, '')); bubble.lastElementChild?.classList.add('cursor');
       if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 160) scroller.scrollTop = scroller.scrollHeight;
     }
     out = clean(out);
+    const hv = Memory.harvest(out); out = hv.text;
     bubble.innerHTML = md(out || '…');
+    if (sources.length) bubble.insertAdjacentHTML('beforeend', `<div class="sources">📄 Source: ${sources.map(esc).join(', ')}</div>`);
+    if (hv.saved.length) bubble.insertAdjacentHTML('beforeend', `<div class="memnote">🧠 Yaad rakh liya: ${hv.saved.map(esc).join(' · ')}</div>`);
     history.push({ role: 'assistant', content: out }); save();
   } catch (e) {
     const m = String(e && e.message || e);

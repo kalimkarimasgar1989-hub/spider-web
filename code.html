@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spider Code — build apps by describing them</title>
+<meta name="description" content="Describe an app, game or website and Spider builds it with a live preview. Free. By Mohammed Kalim.">
+<meta name="theme-color" content="#07060c">
+<link rel="icon" href="assets/icon.png">
+<link rel="stylesheet" href="assets/app.css">
+<style>
+  main.page { max-width: 1400px; }
+  .ide { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 18px; align-items: stretch; }
+  @media (max-width: 960px) { .ide { grid-template-columns: 1fr; } }
+  .side { display: flex; flex-direction: column; gap: 12px; }
+  .hist { display: grid; gap: 8px; max-height: 300px; overflow: auto; }
+  .hist div { font-size: 13.5px; padding: 9px 12px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); }
+  .hist div.ai { background: rgba(139,92,246,.08); border-color: rgba(139,92,246,.25); color: var(--muted); }
+  .viewer { display: flex; flex-direction: column; min-height: 72vh; }
+  .vtabs { display: flex; gap: 6px; margin-bottom: 10px; align-items: center; flex-wrap: wrap; }
+  .vtabs .t { padding: 7px 14px; border-radius: 999px; font-size: 13.5px; color: var(--muted); border: 1px solid var(--line); }
+  .vtabs .t.on { background: var(--grad); color: #fff; border-color: transparent; }
+  .vtabs .sp { flex: 1; }
+  .frame { flex: 1; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: #fff; position: relative; min-height: 60vh; }
+  .frame iframe { width: 100%; height: 100%; border: 0; display: block; background: #fff; }
+  .frame .empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; background: var(--panel); color: var(--muted); padding: 20px; }
+  #codeView { flex: 1; min-height: 60vh; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; white-space: pre; tab-size: 2; background: #0a0814; display: none; }
+  .gen { position: absolute; inset: 0; background: rgba(7,6,12,.85); display: none; place-items: center; text-align: center; color: var(--ink); z-index: 2; }
+  .gen.on { display: grid; }
+  .gen .spin { width: 42px; height: 42px; border-radius: 50%; border: 3px solid rgba(255,255,255,.15); border-top-color: var(--rose); animation: sp 1s linear infinite; margin: 0 auto 12px; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="glow a" aria-hidden="true"></div><div class="glow b" aria-hidden="true"></div>
+<header id="hdr"></header>
+<main class="page">
+  <h1 class="page-title">Spider Code <span>— bolo, app ban jayega</span></h1>
+  <p class="lead">Game, website, calculator, tool — jo chahiye likho. Spider poora code likhega aur yahin chala ke dikhayega. Badlav chahiye to bas bolo.</p>
+  <div class="ide">
+    <section class="card side">
+      <h2>💻 Kya banana hai?</h2>
+      <textarea id="ask" rows="4" placeholder="Jaise: Ek neon snake game banao jisme score aur high score ho"></textarea>
+      <div class="chips">
+        <button class="chip" data-c="Ek neon snake game banao: score, high score, mobile pe swipe controls, sound effects">🐍 Snake game</button>
+        <button class="chip" data-c="Ek top-down car racing game banao: 3 lanes, traffic cars, speed badhti jaye, score aur sound">🏎️ Car game</button>
+        <button class="chip" data-c="Mera portfolio website banao: naam Mohammed Kalim, video editor aur AI creator, dark theme, smooth scroll animations">🌐 Portfolio</button>
+        <button class="chip" data-c="YouTube video ideas ke liye todo/kanban app banao, data browser mein save ho">✅ Kanban app</button>
+        <button class="chip" data-c="Ek EMI / loan calculator banao rupees mein, chart ke saath">🧮 EMI calculator</button>
+      </div>
+      <div class="row"><button class="btn primary" id="go">Banao ✨</button><button class="btn" id="newP">Naya project</button><span class="dim" id="status"></span></div>
+      <div class="hist" id="hist"></div>
+    </section>
+    <section class="card viewer">
+      <div class="vtabs">
+        <button class="t on" data-v="preview">▶ Preview</button><button class="t" data-v="code">&lt;/&gt; Code</button>
+        <span class="sp"></span>
+        <button class="btn sm" id="apply" style="display:none">Code chalao</button>
+        <button class="btn sm" id="open" disabled>↗ Naye tab mein</button>
+        <button class="btn sm" id="copy" disabled>Copy</button>
+        <button class="btn sm primary" id="dl" disabled>⬇ HTML</button>
+      </div>
+      <div class="frame" id="frame">
+        <div class="empty" id="empty"><div><div style="font-size:40px">🕸️</div><b>Yahan aapka app chalega</b><div class="dim">Left mein likho kya banana hai</div></div></div>
+        <div class="gen" id="gen"><div><div class="spin"></div><b id="genT">Spider code likh raha hai…</b><div class="dim" id="genN"></div></div></div>
+      </div>
+      <textarea id="codeView" spellcheck="false"></textarea>
+    </section>
+  </div>
+</main>
+<script src="config.js?v=4"></script>
+<script type="module">
+import { mountHeader, llmStream, toast, download, esc } from './assets/core.js';
+mountHeader('code');
+const $ = s => document.querySelector(s);
+const KEY = 'spider-code-project';
+let proj = { code: '', hist: [] };
+try { proj = JSON.parse(localStorage.getItem(KEY)) || proj; } catch {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(proj)); } catch {} };
+
+const SYS = `You are Spider Code, the coding agent of Spider Studio AI (made by Mohammed Kalim).
+Build exactly what the user asks as ONE complete, self-contained HTML file (inline CSS and JS).
+Rules:
+- Output ONLY one \`\`\`html code block with the full file, then one short line (in the user's language) saying what you built. No other text.
+- Make it polished and modern: responsive, mobile + desktop, smooth animations, good colors, clear typography.
+- Games: use <canvas>, requestAnimationFrame, keyboard + touch controls, score, restart, and sound effects via the Web Audio API (no audio files).
+- You may use libraries only from https://cdn.jsdelivr.net (e.g. three, chart.js, gsap). No other external resources, no images from the internet (draw with canvas/SVG/CSS or emoji).
+- Save user data in localStorage when useful. No alert() popups.
+- When changing an existing app, return the FULL updated file, keeping everything that already works.`;
+
+function render(code) {
+  $('#empty').style.display = code ? 'none' : '';
+  let f = $('#frame iframe');
+  if (!code) { f?.remove(); return; }
+  if (!f) { f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts allow-forms allow-pointer-lock allow-popups allow-modals'); f.title = 'App preview'; $('#frame').appendChild(f); }
+  f.srcdoc = code;
+  ['#open', '#copy', '#dl'].forEach(s => $(s).disabled = false);
+}
+function renderHist() {
+  $('#hist').innerHTML = proj.hist.map(h => `<div class="${h.role === 'assistant' ? 'ai' : ''}">${esc(h.role === 'assistant' ? '🕷 ' + h.content : h.content)}</div>`).join('');
+  $('#hist').scrollTop = 1e6;
+}
+function view(v) {
+  document.querySelectorAll('.vtabs .t').forEach(t => t.classList.toggle('on', t.dataset.v === v));
+  $('#frame').style.display = v === 'preview' ? '' : 'none';
+  $('#codeView').style.display = v === 'code' ? 'block' : 'none';
+  $('#apply').style.display = v === 'code' ? '' : 'none';
+  if (v === 'code') $('#codeView').value = proj.code;
+}
+document.querySelectorAll('.vtabs .t').forEach(t => t.addEventListener('click', () => view(t.dataset.v)));
+$('#apply').addEventListener('click', () => { proj.code = $('#codeView').value; save(); render(proj.code); view('preview'); toast('Aapka code chal raha hai', 'ok'); });
+document.querySelectorAll('.chip[data-c]').forEach(b => b.addEventListener('click', () => { $('#ask').value = b.dataset.c; $('#ask').focus(); }));
+$('#newP').addEventListener('click', () => { if (proj.code && !confirmNew()) return; proj = { code: '', hist: [] }; save(); render(''); renderHist(); $('#codeView').value = ''; });
+function confirmNew() { const b = $('#newP'); if (b.dataset.sure) { delete b.dataset.sure; b.textContent = 'Naya project'; return true; } b.dataset.sure = 1; b.textContent = 'Pakka? Dobara dabao'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Naya project'; }, 3000); return false; }
+$('#open').addEventListener('click', () => { const w = window.open(URL.createObjectURL(new Blob([proj.code], { type: 'text/html' })), '_blank'); if (!w) toast('Popup block hua — download karke kholo'); });
+$('#copy').addEventListener('click', () => { navigator.clipboard?.writeText(proj.code); toast('Code copy ho gaya', 'ok'); });
+$('#dl').addEventListener('click', () => download('spider-app.html', proj.code, 'text/html'));
+$('#ask').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) build(); });
+$('#go').addEventListener('click', build);
+
+let busy = false;
+async function build() {
+  const q = $('#ask').value.trim(); if (!q || busy) return;
+  busy = true; $('#go').disabled = true; $('#status').textContent = '';
+  proj.hist.push({ role: 'user', content: q }); renderHist(); $('#ask').value = '';
+  $('#gen').classList.add('on'); $('#genT').textContent = proj.code ? 'Spider badlav kar raha hai…' : 'Spider code likh raha hai…'; view('preview');
+  if (!proj.code) $('#empty').style.display = 'none';
+  const msgs = [{ role: 'system', content: SYS }];
+  proj.hist.slice(-8, -1).forEach(h => msgs.push({ role: h.role, content: h.content }));
+  msgs.push({ role: 'user', content: proj.code ? `Here is the current app:\n\`\`\`html\n${proj.code}\n\`\`\`\n\nChange request: ${q}` : q });
+  let out = '';
+  try {
+    for await (const t of llmStream(msgs, { maxTokens: 8000, temperature: 0.4 })) {
+      out += t; $('#genN').textContent = `${out.length.toLocaleString()} characters likhe`;
+    }
+    const m = out.match(/```html\s*([\s\S]*?)(```|$)/i);
+    const code = (m ? m[1] : out).trim();
+    if (!/<html|<body|<canvas|<div|<script/i.test(code)) throw new Error('Spider ne code nahi diya — dobara try karo');
+    const note = out.replace(/```html[\s\S]*?(```|$)/i, '').trim().split('\n').filter(Boolean).pop() || 'Ho gaya!';
+    proj.code = code; proj.hist.push({ role: 'assistant', content: note.slice(0, 300) }); save();
+    render(code); renderHist(); $('#codeView').value = code;
+    $('#status').textContent = 'Ready ✓';
+  } catch (e) {
+    proj.hist.pop(); renderHist(); $('#ask').value = q;
+    toast(/busy|429/i.test(e.message) ? 'Spider Cloud abhi busy hai — 1 minute baad try karo' : e.message, 'err');
+    if (!proj.code) $('#empty').style.display = '';
+  }
+  $('#gen').classList.remove('on'); $('#genN').textContent = '';
+  busy = false; $('#go').disabled = false;
+}
+render(proj.code); renderHist();
+</script>
+</body>
+</html>

@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spider Video — AI video editor in your browser</title>
+<meta name="description" content="Edit videos by typing: remove silences, captions, 9:16 reels, titles, speed, filters. Free, runs in your browser. By Mohammed Kalim.">
+<meta name="theme-color" content="#07060c">
+<link rel="icon" href="assets/icon.png">
+<link rel="stylesheet" href="assets/app.css">
+<style>
+  .stage { background: #000; border-radius: 16px; overflow: hidden; aspect-ratio: 16 / 9; display: grid; place-items: center; border: 1px solid var(--line); max-height: 68vh; margin: 0 auto; transition: aspect-ratio .4s var(--ease-out); }
+  .stage video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+  .stage .drop { width: calc(100% - 24px); height: calc(100% - 24px); display: grid; place-items: center; align-content: center; gap: 8px; }
+  .info { margin-top: 10px; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+  .steps { display: grid; gap: 6px; margin-top: 12px; }
+  .step { display: flex; gap: 10px; align-items: center; padding: 9px 12px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); font-size: 14px; }
+  .step i { width: 20px; text-align: center; font-style: normal; }
+  .step.run { border-color: rgba(139,92,246,.5); }
+  .step.done { color: var(--muted); }
+  .step.err { border-color: rgba(244,63,94,.5); color: #fda4af; }
+  .reply { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: rgba(139,92,246,.08); border: 1px solid rgba(139,92,246,.25); font-size: 14.5px; display: none; }
+  .reply.on { display: block; }
+  details summary { cursor: pointer; color: var(--dim); font-size: 13px; margin-top: 12px; }
+  #cmd { min-height: 90px; }
+</style>
+</head>
+<body>
+<div class="glow a" aria-hidden="true"></div><div class="glow b" aria-hidden="true"></div>
+<header id="hdr"></header>
+<main class="page">
+  <h1 class="page-title">AI Video Editor <span>in your browser</span></h1>
+  <p class="lead">Clip daalo aur likho kya chahiye — Spider edit kar dega. Video aapke computer pe hi process hota hai (sirf captions ke liye audio Spider Cloud pe jata hai). Best: 3 minute tak ke clips, Chrome/Edge on computer.</p>
+
+  <div class="grid-side">
+    <section class="card">
+      <h2>🎬 Preview <small id="ver"></small></h2>
+      <div class="stage" id="stage">
+        <label class="drop" id="drop">
+          <input type="file" id="fileIn" accept="video/*,audio/*" hidden>
+          <div style="font-size:34px">🎞️</div>
+          <div><b>Video yahan chhodo</b> ya click karke chuno</div>
+          <div class="dim">MP4, MOV, WEBM, MKV · max ~300 MB</div>
+        </label>
+      </div>
+      <div class="info"><span id="meta">Koi video nahi</span><span class="row"><button class="btn sm" id="undo" disabled>↶ Undo</button><button class="btn sm" id="newVid" disabled>Nayi video</button></span></div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn primary" id="dlMp4" disabled>⬇ Download MP4</button>
+        <button class="btn" id="dlGif" disabled>GIF</button>
+        <button class="btn" id="dlMp3" disabled>MP3 audio</button>
+        <button class="btn" id="dlSrt" disabled>Captions .srt</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>✨ Spider ko batao kya karna hai</h2>
+      <textarea id="cmd" placeholder="Jaise: silence hatao, 9:16 reel banao aur pop captions lagao"></textarea>
+      <div class="chips" style="margin:10px 0 12px">
+        <button class="chip" data-c="Silence hatao">🔇 Silence hatao</button>
+        <button class="chip" data-c="9:16 reel banao">📱 9:16 Reel</button>
+        <button class="chip" data-c="Pop style captions lagao">💬 Captions</button>
+        <button class="chip" data-c="Shuru mein 3 second ka title lagao: 'Watch till end'">🔤 Title</button>
+        <button class="chip" data-c="Speed 1.5x karo">⏩ 1.5x</button>
+        <button class="chip" data-c="Cinematic color grade lagao">🎨 Cinematic</button>
+        <button class="chip" data-c="Black and white kar do">⚫ B&amp;W</button>
+        <button class="chip" data-c="Shuru aur end mein fade lagao">🌅 Fade</button>
+        <button class="chip" data-c="Thoda zoom in karo">🔍 Zoom</button>
+      </div>
+      <div class="row"><button class="btn primary" id="run" disabled>Spider, edit karo ✨</button><span class="dim" id="status"></span></div>
+      <div class="reply" id="reply"></div>
+      <div class="steps" id="steps"></div>
+      <div class="bar" style="margin-top:12px"><i id="prog"></i></div>
+      <details><summary>Technical log</summary><div class="log" id="log"></div></details>
+    </section>
+  </div>
+</main>
+
+<script src="config.js?v=4"></script>
+<script type="module">
+import { mountHeader, llmText, extractJSON, toast, download, API_BASE, esc } from './assets/core.js';
+import { FFmpeg } from './assets/ffmpeg/index.js';
+import { fetchFile, toBlobURL } from './assets/ffmpeg-util/index.js';
+mountHeader('video');
+
+const $ = s => document.querySelector(s);
+const CORE = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
+const ENC = ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '22', '-pix_fmt', 'yuv420p'];
+const AENC = ['-c:a', 'aac', '-b:a', '128k'];
+let ff = null, ffReady = null, logs = [], stack = [], srt = '', busy = false, n = 0;
+
+/* ---------- ffmpeg ---------- */
+function log(t, cls = '') { const l = $('#log'); l.insertAdjacentHTML('beforeend', `<div class="${cls}">${esc(t)}</div>`); l.scrollTop = l.scrollHeight; }
+async function ensureFF() {
+  if (ffReady) return ffReady;
+  ffReady = (async () => {
+    setStatus('Video engine load ho raha hai (pehli baar ~30 MB)…');
+    ff = new FFmpeg();
+    ff.on('log', ({ message }) => { logs.push(message); });
+    ff.on('progress', ({ progress }) => { if (progress >= 0 && progress <= 1) $('#prog').style.width = Math.round(progress * 100) + '%'; });
+    await ff.load({ coreURL: await toBlobURL(`${CORE}/ffmpeg-core.js`, 'text/javascript'), wasmURL: await toBlobURL(`${CORE}/ffmpeg-core.wasm`, 'application/wasm') });
+    await ff.createDir('/fonts').catch(() => {});
+    for (const f of ['Poppins-ExtraBold.ttf', 'NotoSansDevanagari-Bold.ttf']) await ff.writeFile('/fonts/' + f, await fetchFile('assets/fonts/' + f));
+    log('Video engine ready', 'ok'); setStatus('');
+  })();
+  return ffReady;
+}
+async function run(args, label) {
+  logs = []; log('$ ffmpeg ' + args.join(' ').slice(0, 300), 'ai');
+  const code = await ff.exec(args);
+  if (code !== 0) { const tail = logs.slice(-6).join('\n'); log(tail, 'err'); throw new Error((label || 'ffmpeg') + ' failed'); }
+  return logs.join('\n');
+}
+async function probe(name) {
+  logs = []; await ff.exec(['-hide_banner', '-i', name]);
+  const t = logs.join('\n');
+  const d = t.match(/Duration: (\d+):(\d+):([\d.]+)/);
+  const v = t.match(/Video:.*?(\d{2,5})x(\d{2,5})/);
+  return { dur: d ? (+d[1]) * 3600 + (+d[2]) * 60 + parseFloat(d[3]) : 0, w: v ? +v[1] : 0, h: v ? +v[2] : 0, audio: /Audio:/.test(t), video: /Video:/.test(t) };
+}
+const cur = () => stack[stack.length - 1];
+const next = ext => `/w${++n}.${ext || 'mp4'}`;
+
+async function setCurrent(name, label) {
+  const info = await probe(name);
+  stack.push({ name, label, ...info });
+  const data = await ff.readFile(name);
+  const url = URL.createObjectURL(new Blob([data.buffer], { type: 'video/mp4' }));
+  showVideo(url); renderMeta();
+}
+function showVideo(url) {
+  const st = $('#stage'); let v = st.querySelector('video');
+  if (!v) { st.innerHTML = '<video controls playsinline></video>'; v = st.querySelector('video'); }
+  v.src = url;
+  const c = cur(); if (c && c.w && c.h) { st.style.aspectRatio = `${c.w} / ${c.h}`; st.style.width = c.h > c.w ? 'auto' : '100%'; st.style.height = c.h > c.w ? '68vh' : 'auto'; }
+}
+function renderMeta() {
+  const c = cur(); if (!c) return;
+  $('#meta').textContent = `${c.w || '–'}×${c.h || '–'} · ${c.dur.toFixed(1)}s · ${c.audio ? 'audio ✓' : 'no audio'}`;
+  $('#ver').textContent = stack.length > 1 ? `v${stack.length} — ${c.label}` : 'original';
+  $('#undo').disabled = stack.length < 2 || busy;
+  ['#dlMp4', '#dlGif', '#dlMp3', '#run', '#newVid'].forEach(s => $(s).disabled = busy);
+  $('#dlMp3').disabled = busy || !c.audio; $('#dlSrt').disabled = busy || !srt;
+}
+function setStatus(t) { $('#status').textContent = t; }
+
+/* ---------- import ---------- */
+const drop = $('#drop');
+async function importFile(file) {
+  if (!file) return;
+  if (file.size > 320 * 1024 * 1024) { toast('File bahut badi hai (max ~300 MB). Chhota clip try karo.', 'err'); return; }
+  busy = true; renderMeta();
+  try {
+    await ensureFF();
+    setStatus('Video load ho raha hai…');
+    const ext = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const name = '/in.' + ext; await ff.writeFile(name, await fetchFile(file));
+    stack = []; srt = '';
+    await setCurrent(name, 'original');
+    if (cur().dur > 300) toast('Lamba video hai — editing slow ho sakti hai. 3 min tak best hai.', 'err');
+    log('Imported ' + file.name, 'ok'); setStatus('');
+  } catch (e) { toast('Video load nahi hua: ' + e.message, 'err'); log(String(e), 'err'); setStatus(''); }
+  busy = false; renderMeta();
+}
+$('#fileIn').addEventListener('change', e => importFile(e.target.files[0]));
+['dragover', 'dragenter'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop?.classList.add('over'); }));
+document.addEventListener('dragleave', () => drop?.classList.remove('over'));
+document.addEventListener('drop', e => { e.preventDefault(); drop?.classList.remove('over'); importFile(e.dataTransfer.files[0]); });
+$('#newVid').addEventListener('click', () => $('#fileIn').click());
+$('#undo').addEventListener('click', async () => {
+  if (stack.length < 2) return; stack.pop();
+  const data = await ff.readFile(cur().name); showVideo(URL.createObjectURL(new Blob([data.buffer], { type: 'video/mp4' }))); renderMeta(); toast('Undo ho gaya');
+});
+document.querySelectorAll('.chip[data-c]').forEach(b => b.addEventListener('click', () => { const t = $('#cmd'); t.value = t.value ? t.value.replace(/\s*$/, ', ') + b.dataset.c.toLowerCase() : b.dataset.c; t.focus(); }));
+
+/* ---------- AI plan ---------- */
+const PLAN_PROMPT = `You convert a creator's video-editing request (Hindi, Hinglish or English) into a JSON edit plan.
+Return ONLY JSON: {"reply":"one short friendly line in the user's language/script","ops":[...]}
+Allowed ops (use only what the user asked for, in a sensible order: trim → remove_silence → speed → reframe → zoom → filter → title → captions → volume/mute → fade):
+{"op":"trim","start":seconds,"end":seconds}
+{"op":"remove_silence","strength":"normal"|"aggressive"}
+{"op":"speed","factor":0.5-3}
+{"op":"reframe","aspect":"9:16"|"1:1"|"16:9"|"4:5"}
+{"op":"zoom","factor":1.05-1.6}
+{"op":"filter","name":"bw"|"warm"|"cool"|"vivid"|"vintage"|"cinematic"}
+{"op":"title","text":"...","start":0,"duration":3,"position":"top"|"center"|"bottom"}
+{"op":"captions","style":"pop"|"karaoke"|"box"|"minimal","language":"hi"|"en"|"auto"}
+{"op":"volume","db":-20..20} {"op":"mute"}
+{"op":"fade","in":0-3,"out":0-3}
+If the request is not about editing, return {"reply":"<helpful answer>","ops":[]}.`;
+
+function localPlan(t) {
+  const s = t.toLowerCase(), ops = [];
+  const tm = s.match(/(\d+:?\d*)\s*(?:se|to|-|–)\s*(\d+:?\d*)/);
+  const sec = x => x.includes(':') ? x.split(':').reduce((a, b) => a * 60 + +b, 0) : +x;
+  if (/\b(cut|trim|kaat)/.test(s) && tm) ops.push({ op: 'trim', start: sec(tm[1]), end: sec(tm[2]) });
+  if (/silence|khamosh|chup|pause|jump ?cut/.test(s)) ops.push({ op: 'remove_silence', strength: 'normal' });
+  const sp = s.match(/(\d(?:\.\d+)?)\s*x/); if (/speed|fast|tez|slow/.test(s) && sp) ops.push({ op: 'speed', factor: +sp[1] });
+  const ar = s.match(/(9:16|1:1|16:9|4:5)/); if (ar) ops.push({ op: 'reframe', aspect: ar[1] }); else if (/reel|short|tiktok|vertical/.test(s)) ops.push({ op: 'reframe', aspect: '9:16' });
+  if (/zoom/.test(s)) ops.push({ op: 'zoom', factor: 1.2 });
+  const f = ['cinematic', 'vintage', 'warm', 'cool', 'vivid'].find(x => s.includes(x)); if (f) ops.push({ op: 'filter', name: f }); else if (/black|b&w|bw/.test(s)) ops.push({ op: 'filter', name: 'bw' });
+  const ti = t.match(/title[^'"]*['"]([^'"]+)['"]/i); if (ti) ops.push({ op: 'title', text: ti[1], start: 0, duration: 3, position: 'center' });
+  if (/caption|subtitle/.test(s)) ops.push({ op: 'captions', style: /karaoke/.test(s) ? 'karaoke' : /box/.test(s) ? 'box' : /minimal/.test(s) ? 'minimal' : 'pop', language: 'auto' });
+  if (/mute/.test(s)) ops.push({ op: 'mute' });
+  if (/fade/.test(s)) ops.push({ op: 'fade', in: 0.6, out: 0.8 });
+  return { reply: ops.length ? 'Theek hai, ye kar raha hoon:' : 'Samajh nahi aaya — jaise likho: "silence hatao, 9:16, captions".', ops };
+}
+
+const LABEL = { trim: o => `✂️ Cut ${o.start}s → ${o.end}s`, remove_silence: () => '🔇 Silence hatana', speed: o => `⏩ Speed ${o.factor}x`, reframe: o => `📱 Reframe ${o.aspect}`, zoom: o => `🔍 Zoom ${o.factor}x`, filter: o => `🎨 Filter: ${o.name}`, title: o => `🔤 Title: “${o.text}”`, captions: o => `💬 Captions (${o.style || 'pop'})`, volume: o => `🔊 Volume ${o.db > 0 ? '+' : ''}${o.db} dB`, mute: () => '🔈 Mute', fade: () => '🌅 Fade in/out' };
+
+$('#run').addEventListener('click', async () => {
+  const text = $('#cmd').value.trim();
+  if (!cur()) { toast('Pehle video daalo'); return; }
+  if (!text) { toast('Batao kya karna hai'); return; }
+  busy = true; renderMeta(); $('#steps').innerHTML = ''; $('#prog').style.width = '0%';
+  setStatus('Spider soch raha hai…');
+  let plan;
+  try {
+    const c = cur();
+    const raw = await llmText([{ role: 'system', content: PLAN_PROMPT }, { role: 'user', content: `Video: ${c.dur.toFixed(1)}s, ${c.w}x${c.h}, audio: ${c.audio}.\nRequest: ${text}` }], { maxTokens: 700, temperature: 0.2 });
+    plan = extractJSON(raw);
+    if (!Array.isArray(plan.ops)) plan.ops = [];
+  } catch (e) { log('AI plan unavailable, using quick parser: ' + e.message, 'err'); plan = localPlan(text); }
+  const rep = $('#reply'); rep.textContent = plan.reply || ''; rep.classList.toggle('on', !!plan.reply);
+  const ops = plan.ops.filter(o => LABEL[o.op]);
+  $('#steps').innerHTML = ops.map((o, i) => `<div class="step" id="st${i}"><i>○</i><span>${esc(LABEL[o.op](o))}</span></div>`).join('');
+  const t0 = performance.now(); let ok = 0;
+  for (let i = 0; i < ops.length; i++) {
+    const el = $('#st' + i); el.className = 'step run'; el.querySelector('i').textContent = '⏳'; $('#prog').style.width = '0%';
+    setStatus(`Step ${i + 1}/${ops.length}…`);
+    try { await applyOp(ops[i]); el.className = 'step done'; el.querySelector('i').textContent = '✅'; ok++; }
+    catch (e) { el.className = 'step err'; el.querySelector('i').textContent = '⚠️'; el.querySelector('span').textContent += ' — ' + e.message; log(String(e.stack || e), 'err'); }
+  }
+  $('#prog').style.width = '100%';
+  setStatus(ops.length ? `Ho gaya ✓ ${ok}/${ops.length} steps · ${((performance.now() - t0) / 1000).toFixed(0)}s` : '');
+  busy = false; renderMeta();
+});
+
+/* ---------- operations ---------- */
+async function applyOp(o) {
+  const c = cur(), out = next('mp4');
+  const a = c.audio ? AENC : ['-an'];
+  switch (o.op) {
+    case 'trim': {
+      const s = Math.max(0, +o.start || 0), e = Math.min(c.dur, +o.end || c.dur);
+      if (e - s < 0.3) throw new Error('galat time');
+      await run(['-ss', String(s), '-i', c.name, '-t', String(e - s), ...ENC, ...a, out], 'trim'); break;
+    }
+    case 'remove_silence': {
+      if (!c.audio) throw new Error('video mein audio nahi');
+      const aggressive = o.strength === 'aggressive';
+      const t = await run(['-hide_banner', '-i', c.name, '-af', `silencedetect=noise=${aggressive ? -28 : -32}dB:d=${aggressive ? 0.35 : 0.6}`, '-f', 'null', '-'], 'detect');
+      const sil = []; let st = null;
+      for (const l of t.split('\n')) { const m1 = l.match(/silence_start: ([\d.]+)/); const m2 = l.match(/silence_end: ([\d.]+)/); if (m1) st = +m1[1]; if (m2 && st != null) { sil.push([st, +m2[1]]); st = null; } }
+      if (st != null) sil.push([st, c.dur]);
+      const pad = 0.12, keep = []; let pos = 0;
+      for (const [s, e] of sil) { const ks = pos, ke = Math.min(c.dur, s + pad); if (ke - ks > 0.15) keep.push([ks, ke]); pos = Math.max(pos, e - pad); }
+      if (c.dur - pos > 0.15) keep.push([pos, c.dur]);
+      const removed = c.dur - keep.reduce((x, [s, e]) => x + e - s, 0);
+      if (!sil.length || removed < 0.4) { log('Koi khaas silence nahi mila', 'ok'); throw new Error('koi lamba silence nahi mila'); }
+      const expr = keep.map(([s, e]) => `between(t,${s.toFixed(3)},${e.toFixed(3)})`).join('+');
+      await run(['-i', c.name, '-vf', `select='${expr}',setpts=N/FRAME_RATE/TB`, '-af', `aselect='${expr}',asetpts=N/SR/TB`, ...ENC, ...AENC, out], 'silence');
+      log(`Silence hata diya: ${removed.toFixed(1)}s (${sil.length} jagah)`, 'ok'); break;
+    }
+    case 'speed': {
+      const f = Math.min(3, Math.max(0.5, +o.factor || 1));
+      const at = []; let r = f; while (r > 2) { at.push(2); r /= 2; } while (r < 0.5) { at.push(0.5); r /= 0.5; } at.push(+r.toFixed(4));
+      await run(['-i', c.name, '-vf', `setpts=PTS/${f}`, ...(c.audio ? ['-af', at.map(x => 'atempo=' + x).join(',')] : []), ...ENC, ...a, out], 'speed'); break;
+    }
+    case 'reframe': {
+      const sizes = { '9:16': [720, 1280], '1:1': [720, 720], '16:9': [1280, 720], '4:5': [720, 900] };
+      const [W, H] = sizes[o.aspect] || sizes['9:16']; const ar = W / H;
+      await run(['-i', c.name, '-vf', `crop='min(iw,ih*${ar})':'min(ih,iw/${ar})',scale=${W}:${H},setsar=1`, ...ENC, ...a, out], 'reframe'); break;
+    }
+    case 'zoom': {
+      const f = Math.min(1.6, Math.max(1.02, +o.factor || 1.2));
+      await run(['-i', c.name, '-vf', `crop=trunc(iw/${f}/2)*2:trunc(ih/${f}/2)*2,scale=${c.w}:${c.h},setsar=1`, ...ENC, ...a, out], 'zoom'); break;
+    }
+    case 'filter': {
+      const F = { bw: 'hue=s=0,eq=contrast=1.1', warm: 'colorbalance=rs=.08:gs=.02:bs=-.08,eq=saturation=1.1', cool: 'colorbalance=rs=-.06:bs=.09', vivid: 'eq=saturation=1.35:contrast=1.08', vintage: 'curves=vintage,eq=saturation=.85', cinematic: 'eq=contrast=1.12:saturation=1.08:gamma=.97,colorbalance=rs=.04:bs=-.04:rh=.03:bh=-.05,vignette=PI/5' };
+      await run(['-i', c.name, '-vf', F[o.name] || F.cinematic, ...ENC, ...a, out], 'filter'); break;
+    }
+    case 'title': {
+      const text = String(o.text || '').slice(0, 80); if (!text) throw new Error('title text khaali');
+      await ff.writeFile('/title.txt', new TextEncoder().encode(text));
+      const font = /[ऀ-ॿ]/.test(text) ? '/fonts/NotoSansDevanagari-Bold.ttf' : '/fonts/Poppins-ExtraBold.ttf';
+      const s = Math.max(0, +o.start || 0), d = Math.max(0.5, +o.duration || 3);
+      const y = o.position === 'top' ? 'h*0.1' : o.position === 'bottom' ? 'h*0.8-text_h' : '(h-text_h)/2';
+      const fs = Math.round(Math.min(c.w, c.h) / 11);
+      await run(['-i', c.name, '-vf', `drawtext=fontfile=${font}:textfile=/title.txt:fontcolor=white:fontsize=${fs}:box=1:boxcolor=black@0.45:boxborderw=${Math.round(fs / 2.5)}:x=(w-text_w)/2:y=${y}:alpha='if(lt(t-${s},0.3),(t-${s})/0.3,if(gt(t,${s + d - 0.3}),(${s + d}-t)/0.3,1))':enable='between(t,${s},${s + d})'`, ...ENC, ...a, out], 'title'); break;
+    }
+    case 'captions': {
+      if (!c.audio) throw new Error('video mein audio nahi');
+      if (!API_BASE) throw new Error('Spider Cloud configured nahi');
+      await run(['-i', c.name, '-vn', '-ac', '1', '-ar', '16000', '-b:a', '48k', '/a.mp3'], 'audio');
+      const mp3 = await ff.readFile('/a.mp3');
+      if (mp3.length > 19 * 1024 * 1024) throw new Error('video bahut lamba hai captions ke liye');
+      setStatus('Bol ko text mein badal raha hoon…');
+      const fd = new FormData(); fd.append('file', new Blob([mp3.buffer], { type: 'audio/mpeg' }), 'audio.mp3');
+      if (o.language && o.language !== 'auto') fd.append('language', o.language);
+      const r = await fetch(API_BASE + '/v1/audio/transcriptions', { method: 'POST', body: fd });
+      if (!r.ok) { let m = 'transcription ' + r.status; try { m = (await r.json()).error || m; } catch {} throw new Error(m); }
+      const tr = await r.json();
+      const words = (tr.words || []).filter(w => String(w.word).trim());
+      if (!words.length) throw new Error('koi bolne wali awaaz nahi mili');
+      const ass = buildAss(words, c.w, c.h, o.style || 'pop'); srt = buildSrt(words);
+      await ff.writeFile('/cap.ass', new TextEncoder().encode(ass));
+      setStatus('Captions video pe laga raha hoon…');
+      await run(['-i', c.name, '-vf', 'subtitles=/cap.ass:fontsdir=/fonts', ...ENC, ...AENC, out], 'captions');
+      log(`Captions: ${words.length} words`, 'ok'); break;
+    }
+    case 'volume': {
+      if (!c.audio) throw new Error('video mein audio nahi');
+      await run(['-i', c.name, '-c:v', 'copy', '-af', `volume=${Math.max(-30, Math.min(20, +o.db || 0))}dB`, ...AENC, out], 'volume'); break;
+    }
+    case 'mute': await run(['-i', c.name, '-c:v', 'copy', '-an', out], 'mute'); break;
+    case 'fade': {
+      const fi = Math.min(3, Math.max(0, +o.in || 0.5)), fo = Math.min(3, Math.max(0, +o.out || 0.5)), so = Math.max(0, c.dur - fo);
+      await run(['-i', c.name, '-vf', `fade=t=in:st=0:d=${fi},fade=t=out:st=${so.toFixed(2)}:d=${fo}`, ...(c.audio ? ['-af', `afade=t=in:st=0:d=${fi},afade=t=out:st=${so.toFixed(2)}:d=${fo}`] : []), ...ENC, ...a, out], 'fade'); break;
+    }
+    default: throw new Error('unknown op');
+  }
+  await setCurrent(out, LABEL[o.op](o));
+}
+
+/* ---------- captions ---------- */
+function assTime(t) { const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = (t % 60).toFixed(2).padStart(5, '0'); return `${h}:${String(m).padStart(2, '0')}:${s}`; }
+function srtTime(t) { const ms = Math.round(t * 1000); const h = Math.floor(ms / 3600000), m = Math.floor(ms % 3600000 / 60000), s = Math.floor(ms % 60000 / 1000); return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms % 1000).padStart(3, '0')}`; }
+function groups(words, max) {
+  const out = []; let g = [];
+  for (const w of words) { g.push(w); if (g.length >= max || /[.?!,।]$/.test(String(w.word).trim())) { out.push(g); g = []; } }
+  if (g.length) out.push(g); return out;
+}
+function buildSrt(words) { return groups(words, 7).map((g, i) => `${i + 1}\n${srtTime(g[0].start)} --> ${srtTime(g[g.length - 1].end)}\n${g.map(w => String(w.word).trim()).join(' ')}\n`).join('\n'); }
+function buildAss(words, W, H, style) {
+  const deva = words.some(w => /[ऀ-ॿ]/.test(w.word));
+  const font = deva ? 'Noto Sans Devanagari' : 'Poppins ExtraBold'; const B = deva ? -1 : 0;
+  const base = Math.round(Math.min(W, H) / (style === 'minimal' ? 18 : 12));
+  const S = {
+    pop: `Style: S,${font},${base},&H00FFFFFF,&H0000E5FF,&H00000000,&H64000000,${B},0,0,0,100,100,0,0,1,${Math.round(base / 9)},2,2,40,40,${Math.round(H * 0.18)},1`,
+    karaoke: `Style: S,${font},${base},&H0000E5FF,&H00FFFFFF,&H00000000,&H64000000,${B},0,0,0,100,100,0,0,1,${Math.round(base / 9)},2,2,40,40,${Math.round(H * 0.18)},1`,
+    box: `Style: S,${font},${base},&H00FFFFFF,&H00FFFFFF,&H00000000,&HB4000000,${B},0,0,0,100,100,0,0,3,${Math.round(base / 5)},0,2,40,40,${Math.round(H * 0.12)},1`,
+    minimal: `Style: S,${font},${base},&H00FFFFFF,&H00FFFFFF,&H50000000,&H00000000,0,0,0,0,100,100,0,0,1,${Math.max(1, Math.round(base / 14))},1,2,40,40,${Math.round(H * 0.06)},1`,
+  }[style] || '';
+  const cleanW = w => String(w.word).trim().replace(/[{}\\]/g, '');
+  let ev = '';
+  if (style === 'pop') {
+    for (const g of groups(words, 3)) {
+      g.forEach((w, i) => {
+        const end = i < g.length - 1 ? g[i + 1].start : g[g.length - 1].end;
+        const txt = g.map((x, j) => j === i ? `{\\c&H00E5FF&\\fscx112\\fscy112}${cleanW(x).toUpperCase()}{\\r}` : cleanW(x).toUpperCase()).join(' ');
+        ev += `Dialogue: 0,${assTime(w.start)},${assTime(Math.max(end, w.start + 0.08))},S,,0,0,0,,${i === 0 ? '{\\fad(60,0)}' : ''}${txt}\n`;
+      });
+    }
+  } else if (style === 'karaoke') {
+    for (const g of groups(words, 5)) ev += `Dialogue: 0,${assTime(g[0].start)},${assTime(g[g.length - 1].end)},S,,0,0,0,,${g.map(w => `{\\k${Math.max(1, Math.round((w.end - w.start) * 100))}}${cleanW(w)}`).join(' ')}\n`;
+  } else {
+    for (const g of groups(words, style === 'box' ? 5 : 8)) ev += `Dialogue: 0,${assTime(g[0].start)},${assTime(g[g.length - 1].end)},S,,0,0,0,,${g.map(cleanW).join(' ')}\n`;
+  }
+  return `[Script Info]\nScriptType: v4.00+\nPlayResX: ${W}\nPlayResY: ${H}\nWrapStyle: 0\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n${S}\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n${ev}`;
+}
+
+/* ---------- export ---------- */
+$('#dlMp4').addEventListener('click', async () => { const d = await ff.readFile(cur().name); download('spider-edit.mp4', new Blob([d.buffer], { type: 'video/mp4' })); });
+$('#dlSrt').addEventListener('click', () => download('spider-captions.srt', srt, 'text/plain'));
+$('#dlMp3').addEventListener('click', async () => {
+  busy = true; renderMeta(); setStatus('MP3 bana raha hoon…');
+  try { await run(['-i', cur().name, '-vn', '-b:a', '192k', '/out.mp3'], 'mp3'); const d = await ff.readFile('/out.mp3'); download('spider-audio.mp3', new Blob([d.buffer], { type: 'audio/mpeg' })); setStatus(''); }
+  catch (e) { toast('MP3 nahi bana: ' + e.message, 'err'); setStatus(''); }
+  busy = false; renderMeta();
+});
+$('#dlGif').addEventListener('click', async () => {
+  busy = true; renderMeta(); setStatus('GIF bana raha hoon…');
+  try {
+    const c = cur(), len = Math.min(c.dur, 12);
+    await run(['-t', String(len), '-i', c.name, '-vf', 'fps=12,scale=480:-1:flags=lanczos,palettegen', '/pal.png'], 'palette');
+    await run(['-t', String(len), '-i', c.name, '-i', '/pal.png', '-lavfi', 'fps=12,scale=480:-1:flags=lanczos[x];[x][1:v]paletteuse', '/out.gif'], 'gif');
+    const d = await ff.readFile('/out.gif'); download('spider-clip.gif', new Blob([d.buffer], { type: 'image/gif' }));
+    if (c.dur > 12) toast('GIF pehle 12 second ka bana hai');
+    setStatus('');
+  } catch (e) { toast('GIF nahi bana: ' + e.message, 'err'); setStatus(''); }
+  busy = false; renderMeta();
+});
+</script>
+</body>
+</html>
