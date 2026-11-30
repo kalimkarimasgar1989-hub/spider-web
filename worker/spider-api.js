@@ -1,4 +1,4 @@
-// Spider Cloud v4 - smart routing: Groq model rotation + optional Google Gemini backup (by Mohammed Kalim)
+// Spider Cloud v8 - smart routing: Groq model rotation + optional Google Gemini backup (by Mohammed Kalim)
 // Secrets: GROQ_API_KEY (required), GEMINI_API_KEY (optional, free from aistudio.google.com), GEMINI_MODEL (optional).
 const ALLOWED_ORIGINS = ["https://kalimkarimasgar1989-hub.github.io", "http://localhost:8765"];
 const GROQ = "https://api.groq.com/openai/v1";
@@ -9,7 +9,7 @@ const GROQ_TPM = 7600;
 const STT_MODELS = ["whisper-large-v3-turbo", "whisper-large-v3"];
 const cool = new Map();
 const dead = new Map();
-let gemModel = null, gemAt = 0;
+let gemModel = null, gemAt = 0, gemGood = null;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function cors(origin) {
 return {
@@ -26,29 +26,34 @@ return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "
 function est(messages) { return Math.ceil(JSON.stringify(messages).length / 3.2) + 60; }
 function retryAfter(up) { const h = parseFloat(up.headers.get("retry-after")); return isFinite(h) && h > 0 ? Math.min(h, 60) : 15; }
 function ver(id) { const m = id.match(/gemini-(\d+(?:\.\d+)?)/); return (m ? parseFloat(m[1]) : 0) - (/preview/.test(id) ? 0.01 : 0); }
-async function geminiModel(env) {
-if (env.GEMINI_MODEL) return env.GEMINI_MODEL;
+async function geminiModels(env) {
+if (env.GEMINI_MODEL) return [env.GEMINI_MODEL, "gemini-flash-latest"];
 if (gemModel && Date.now() - gemAt < 6 * 3600e3) return gemModel;
-gemModel = "gemini-flash-latest";
+let list = [];
 try {
 const r = await fetch(GEMINI + "/models", { headers: { Authorization: "Bearer " + env.GEMINI_API_KEY } });
 const j = await r.json();
-const ids = (j.data || []).map(m => String(m.id).replace(/^models\//, "")).filter(id => /^gemini-.*flash/.test(id) && !/(image|tts|live|audio|embed|lite|exp|thinking|computer|robot|native)/.test(id));
-ids.sort((a, b) => ver(b) - ver(a));
-if (ids.length) gemModel = ids[0];
+const ids = (j.data || []).map(m => String(m.id).replace(/^models\//, "")).filter(id => /^gemini-.*flash/.test(id) && !/(image|tts|live|audio|embed|exp|thinking|computer|robot|native)/.test(id));
+const full = ids.filter(id => !/lite/.test(id)).sort((a, b) => ver(b) - ver(a));
+const lite = ids.filter(id => /lite/.test(id)).sort((a, b) => ver(b) - ver(a));
+list = [...full.slice(0, 3), ...lite.slice(0, 2)];
 } catch (e) {}
+gemModel = [...new Set([...list, "gemini-flash-latest", "gemini-flash-lite-latest"])].slice(0, 6);
 gemAt = Date.now();
 return gemModel;
 }
 async function route(payload, env, prefer) {
 const need = est(payload.messages), want = payload.max_tokens;
 const groq = env.GROQ_API_KEY ? (prefer && GROQ_MODELS.includes(prefer) ? [prefer, ...GROQ_MODELS.filter(m => m !== prefer)] : GROQ_MODELS).map(m => ({ p: "groq", m })) : [];
-const gem = env.GEMINI_API_KEY ? [{ p: "gemini", m: "" }] : [];
-const heavy = need + Math.min(want, 4000) > GROQ_TPM;
+const gl = env.GEMINI_API_KEY ? await geminiModels(env) : [];
+const gem = (gemGood && gl.includes(gemGood) ? [gemGood, ...gl.filter(m => m !== gemGood)] : gl).map(m => ({ p: "gemini", m }));
+const heavy = need + Math.min(want, 4000) > 5000;
 const order = heavy ? [...gem, ...groq] : [...groq, ...gem];
 let minWait = 60, last = { status: 503, detail: "no provider" }, tooBig = false;
+const deadline = Date.now() + 90000;
 for (let round = 0; round < 3; round++) {
 for (const c of order) {
+if (Date.now() > deadline) break;
 const id = c.p + ":" + c.m;
 if ((dead.get(id) || 0) > Date.now()) continue;
 const left = ((cool.get(id) || 0) - Date.now()) / 1000;
@@ -59,22 +64,35 @@ if (c.p === "groq") {
 const room = GROQ_TPM - need;
 if (room < 700) { tooBig = true; continue; }
 body.model = c.m; body.max_tokens = Math.min(want, room);
-if (!/gpt-oss/.test(c.m)) { delete body.reasoning_effort; body.reasoning_format = "hidden"; }
+if (!/gpt-oss/.test(c.m)) { delete body.reasoning_effort; body.reasoning_format = "hidden"; } else if (!body.reasoning_effort) body.reasoning_effort = "low";
 base = GROQ; key = env.GROQ_API_KEY;
 } else {
-body.model = await geminiModel(env); body.max_tokens = Math.max(want, 2048);
-delete body.reasoning_effort;
+body.model = c.m; body.max_tokens = Math.max(want, 2048);
+body.reasoning_effort = payload.reasoning_effort === "high" ? "high" : "low";
 base = GEMINI; key = env.GEMINI_API_KEY;
 }
 let up;
-try { up = await fetch(base + "/chat/completions", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + key }, body: JSON.stringify(body) }); }
-catch (e) { last = { status: 502, detail: String(e) }; continue; }
+const ac = new AbortController(), timer = setTimeout(() => ac.abort(), c.p === "gemini" ? 20000 : 30000);
+try { up = await fetch(base + "/chat/completions", { method: "POST", signal: ac.signal, headers: { "Content-Type": "application/json", Authorization: "Bearer " + key }, body: JSON.stringify(body) }); }
+catch (e) { clearTimeout(timer); last = { status: 504, detail: c.m + " timeout" }; cool.set(id, Date.now() + (c.p === "gemini" ? 600000 : 30000)); if (gemGood === c.m) gemGood = null; continue; }
+if (up.ok && c.p === "gemini") {
+const rd = up.body.getReader();
+let first = null;
+try { first = await Promise.race([rd.read(), sleep(15000).then(() => null)]); } catch (e) {}
+clearTimeout(timer);
+if (!first || first.done) { try { ac.abort(); rd.cancel().catch(() => {}); } catch (e) {}
+last = { status: 504, detail: c.m + " no answer" }; cool.set(id, Date.now() + 600000); if (gemGood === c.m) gemGood = null; continue; }
+gemGood = c.m;
+const stream = new ReadableStream({ start(ctl) { ctl.enqueue(first.value); }, async pull(ctl) { try { const x = await rd.read(); if (x.done) ctl.close(); else ctl.enqueue(x.value); } catch (e) { ctl.close(); } }, cancel() { rd.cancel(); } });
+return { up: { body: stream }, id };
+}
+clearTimeout(timer);
 if (up.ok) return { up, id };
 const detail = (await up.text()).slice(0, 300);
 last = { status: up.status, detail };
-if (up.status === 429) { const ra = retryAfter(up); cool.set(id, Date.now() + ra * 1000); minWait = Math.min(minWait, ra); continue; }
+if (up.status === 429 || up.status === 503 || /high demand|overloaded|UNAVAILABLE|RESOURCE_EXHAUSTED/i.test(detail)) { const ra = up.status === 503 ? (c.p === "gemini" ? 180 : 20) : retryAfter(up); if (gemGood === c.m) gemGood = null; cool.set(id, Date.now() + ra * 1000); minWait = Math.min(minWait, ra); continue; }
 if (up.status === 413) { tooBig = true; continue; }
-if (up.status === 404 || /model_not_found|decommission|does not exist|not found|not supported/i.test(detail)) { dead.set(id, Date.now() + 3600e3); if (c.p === "gemini") gemModel = null; continue; }
+if (up.status === 404 || /model_not_found|decommission|does not exist|not found|not supported/i.test(detail)) { dead.set(id, Date.now() + 3600e3); continue; }
 if (up.status === 401 || up.status === 403) { dead.set(id, Date.now() + 600e3); continue; }
 }
 if (minWait <= 12) { await sleep(minWait * 1000 + 250); minWait = 60; continue; }
@@ -88,7 +106,18 @@ async fetch(request, env) {
 const origin = request.headers.get("Origin") || "";
 const url = new URL(request.url);
 if (request.method === "OPTIONS") return new Response(null, { headers: cors(origin) });
-if (request.method === "GET" && url.pathname === "/") return json(200, { ok: true, name: "Spider Cloud", version: 4, by: "Mohammed Kalim", key: !!env.GROQ_API_KEY, gemini: !!env.GEMINI_API_KEY }, origin);
+if (request.method === "GET" && url.pathname === "/") return json(200, { ok: true, name: "Spider Cloud", version: 8, by: "Mohammed Kalim", key: !!env.GROQ_API_KEY, gemini: !!env.GEMINI_API_KEY }, origin);
+if (request.method === "GET" && url.pathname === "/models") return json(200, { groq: GROQ_MODELS, gemini: env.GEMINI_API_KEY ? await geminiModels(env) : [], cooling: [...cool].filter(([k, t]) => t > Date.now()).map(([k, t]) => k + " " + Math.ceil((t - Date.now()) / 1000) + "s"), off: [...dead].filter(([k, t]) => t > Date.now()).map(([k]) => k) }, origin);
+if (request.method === "GET" && url.pathname === "/diag" && env.GEMINI_API_KEY) {
+const out = [];
+for (const m of (await geminiModels(env)).slice(0, 4)) {
+const t0 = Date.now(), ac = new AbortController(), tm = setTimeout(() => ac.abort(), 12000);
+try { const r = await fetch(GEMINI + "/chat/completions", { method: "POST", signal: ac.signal, headers: { "Content-Type": "application/json", Authorization: "Bearer " + env.GEMINI_API_KEY }, body: JSON.stringify({ model: m, messages: [{ role: "user", content: "Say OK" }], max_tokens: 200, reasoning_effort: "low" }) }); const t = await r.text(); out.push(m + " " + r.status + " " + (Date.now() - t0) + "ms " + t.slice(0, 140)); }
+catch (e) { out.push(m + " ERR " + (Date.now() - t0) + "ms " + String(e).slice(0, 80)); }
+clearTimeout(tm);
+}
+return json(200, { diag: out }, origin);
+}
 if (request.method !== "POST") return json(404, { error: "Not found" }, origin);
 if (!ALLOWED_ORIGINS.includes(origin)) return json(403, { error: "Forbidden" }, origin);
 if (!env.GROQ_API_KEY && !env.GEMINI_API_KEY) return json(500, { error: "No AI key is set" }, origin);
