@@ -15,13 +15,34 @@ export function langHint(text) {
     : 'Reply ONLY in Latin/Roman letters: Roman Hinglish if the user mixes Hindi words, otherwise English. Never use Devanagari.';
 }
 
+/* ---------------- Plans (Free / Pro / Max) ---------------- */
+const LIC = 'spider-licence';
+export const PLAN_INFO = { free: { name: 'Free', badge: '⭐ Upgrade' }, pro: { name: 'Spider Pro', badge: 'PRO' }, max: { name: 'Spider Max', badge: 'MAX' } };
+export const Plan = {
+  get() { try { const j = JSON.parse(localStorage.getItem(LIC) || 'null'); if (j && j.licence && j.exp > Date.now()) return j; } catch {} return { plan: 'free' }; },
+  set(j) { try { localStorage.setItem(LIC, JSON.stringify({ licence: j.licence, plan: j.plan, exp: j.exp })); } catch {} },
+  clear() { try { localStorage.removeItem(LIC); } catch {} },
+  paid() { return this.get().plan !== 'free'; },
+  licence() { return this.get().licence || undefined; },
+  daysLeft() { const j = this.get(); return j.exp ? Math.max(0, Math.ceil((j.exp - Date.now()) / 86400000)) : 0; }
+};
+/** Friendly "upgrade" banner (shown when the Free limit is reached or a Pro feature is tapped). */
+export function upsell(msg) {
+  let b = document.getElementById('upsell');
+  if (!b) { b = document.createElement('div'); b.id = 'upsell'; b.className = 'upsell'; document.body.appendChild(b); }
+  b.innerHTML = `<span>${esc(msg)}</span><a class="btn sm primary" href="pricing.html">Plans dekho →</a><button aria-label="Close">✕</button>`;
+  b.querySelector('button').onclick = () => b.classList.remove('show');
+  requestAnimationFrame(() => b.classList.add('show'));
+}
+export class UpgradeError extends Error { constructor(m) { super(m); this.upgrade = true; } }
+
 /* ---------------- LLM ---------------- */
 /** POST to Spider Cloud; if it is busy, quietly wait and try again (no error popups). */
 export async function cloudFetch(body, { signal, onWait, tries = 5 } = {}) {
   if (!API) throw new Error('Spider Cloud is not configured');
   for (let i = 0; ; i++) {
     let r;
-    try { r = await fetch(API, { method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+    try { r = await fetch(API, { method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, licence: Plan.licence() }) }); }
     catch (e) { if (signal?.aborted || i >= 2) throw new Error('Internet connection check karo'); await new Promise(z => setTimeout(z, 2000)); continue; }
     if (r.ok && r.body) return r;
     let j = {}; try { j = await r.json(); } catch {}
@@ -31,6 +52,7 @@ export async function cloudFetch(body, { signal, onWait, tries = 5 } = {}) {
       await new Promise(z => setTimeout(z, sec * 1000));
       continue;
     }
+    if (r.status === 402 || j.upgrade) { upsell(j.error || 'Free limit poori ho gayi'); throw new UpgradeError(j.error || 'Free limit poori ho gayi — Spider Pro lo'); }
     if (r.status === 413) throw new Error(j.error || 'Ye kaam bahut bada hai — chhote hisson mein karo');
     throw new Error(r.status === 429 ? 'Spider abhi bahut log use kar rahe hain — 1 minute baad try karo' : (j.error || 'Spider Cloud error ' + r.status));
   }
@@ -262,7 +284,13 @@ export function mountHeader(active) {
   const el = document.getElementById('hdr'); if (!el) return;
   const links = [['chat.html', '💬 Chat'], ['video.html', '🎬 Video'], ['cowork.html', '🤝 Cowork'], ['code.html', '💻 Code']];
   el.innerHTML = `<a class="brand" href="index.html"><img src="assets/icon.png" alt=""><span>Spider Web<small>by ${esc(OWNER)}</small></span></a>
-    <nav class="tabs" aria-label="Spider tools">${links.map(([h, t]) => `<a href="${h}"${h.startsWith(active) ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
+    <nav class="tabs" aria-label="Spider tools">${links.map(([h, t]) => `<a href="${h}"${h.startsWith(active) ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>
+    ${planBadge()}`;
+}
+
+export function planBadge() {
+  const p = Plan.get().plan, i = PLAN_INFO[p];
+  return `<a class="planbadge ${p}" href="pricing.html" title="${p === 'free' ? 'Spider Pro / Max dekho' : i.name + ' · ' + Plan.daysLeft() + ' din baaki'}">${i.badge}</a>`;
 }
 
 export function toast(msg, kind = '') {

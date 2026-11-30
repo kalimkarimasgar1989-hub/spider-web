@@ -73,3 +73,12 @@ textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
 .badge { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: rgba(139,92,246,.15); color: #c4b5fd; }
 .badge.warn { background: rgba(245,158,11,.15); color: #fcd34d; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; } }
+
+/* plans */
+.planbadge { text-decoration: none; font-size: 13px; font-weight: 700; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); color: #fde68a; background: rgba(250,204,21,.08); white-space: nowrap; transition: transform .2s var(--ease-out), background .2s; }
+.planbadge:hover { transform: translateY(-1px); background: rgba(250,204,21,.16); }
+.planbadge.pro { color: #fff; background: var(--grad); border-color: transparent; letter-spacing: .08em; }
+.planbadge.max { color: #1a1205; background: linear-gradient(120deg, #fde68a, #f59e0b); border-color: transparent; letter-spacing: .08em; }
+.upsell { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 140%); z-index: 60; display: flex; align-items: center; gap: 12px; max-width: min(640px, calc(100vw - 24px)); padding: 12px 14px 12px 18px; border-radius: 16px; background: #1b1530; border: 1px solid rgba(250,204,21,.35); box-shadow: 0 18px 50px rgba(0,0,0,.5); font-size: 14px; transition: transform .45s var(--ease-out); }
+.upsell.show { transform: translate(-50%, 0); }
+.upsell button { background: none; border: 0; color: var(--dim); font-size: 16px; cursor: pointer; }
