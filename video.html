@@ -113,7 +113,7 @@
 
 <script src="config.js?v=4"></script>
 <script type="module">
-import { mountHeader, llmText, extractJSON, toast, download, API_BASE, esc, langHint } from './assets/core.js';
+import { mountHeader, llmText, extractJSON, toast, download, API_BASE, esc, langHint, Plan, upsell, UpgradeError } from './assets/core.js';
 import { FFmpeg } from './assets/ffmpeg/index.js';
 import { fetchFile, toBlobURL } from './assets/ffmpeg-util/index.js';
 mountHeader('video');
@@ -412,8 +412,10 @@ async function transcribe(c, language) {
   if (mp3.length > 19 * 1024 * 1024) throw new Error('video bahut lamba hai (max ~50 min audio)');
   const fd = new FormData(); fd.append('file', new Blob([mp3.buffer], { type: 'audio/mpeg' }), 'audio.mp3');
   if (language && language !== 'auto') fd.append('language', language);
+  if (Plan.licence()) fd.append('licence', Plan.licence());
   let r;
   for (let i = 0; i < 3; i++) { r = await fetch(API_BASE + '/v1/audio/transcriptions', { method: 'POST', body: fd }); if (r.status !== 429) break; setStatus('Spider Cloud busy — 15s ruk raha hoon…'); await new Promise(z => setTimeout(z, 15000)); }
+  if (r.status === 402) { let m = 'Free limit poori ho gayi'; try { m = (await r.json()).error || m; } catch {} upsell(m); throw new UpgradeError(m); }
   if (!r.ok) { let m = 'transcription ' + r.status; try { m = (await r.json()).error || m; } catch {} throw new Error(m); }
   const j = await r.json();
   const tr = {
