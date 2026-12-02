@@ -44,6 +44,15 @@
     <section class="card side">
       <h2>💻 Kya banana hai?</h2>
       <textarea id="ask" rows="4" placeholder="Jaise: Ek neon snake game banao jisme score aur high score ho"></textarea>
+      <div class="model-upload" style="margin:12px 0;padding:12px;border:1px dashed #777;border-radius:10px">
+  <label for="modelFile" style="display:block;margin-bottom:8px;font-weight:bold">
+    🎮 Upload 3D Model (Blender GLB)
+  </label>
+  <input id="modelFile" type="file" accept=".glb,model/gltf-binary">
+  <div id="modelStatus" class="dim" style="margin-top:6px">
+    Apni .glb model file select karo
+  </div>
+</div>
       <div class="chips">
         <button class="chip" data-c="Ek neon snake game banao: score, high score, mobile pe swipe controls, sound effects">🐍 Snake game</button>
         <button class="chip" data-c="Ek top-down car racing game banao: 3 lanes, traffic cars, speed badhti jaye, score aur sound">🏎️ Car game</button>
@@ -93,17 +102,27 @@ GAME MODE:
 - If the user asks for a website or app, build the requested website or app.
 - Never turn a requested 2D game into a 3D game or vice versa.
 
+
 3D GAME RULES:
 - Use Three.js with a proper 3D scene, camera, renderer, lighting, materials and shadows.
-- Create 3D environments and characters using procedural geometry.
+- Create detailed 3D environments and characters using procedural geometry.
 - Add keyboard controls and mobile touch controls when useful.
 - Add a smooth animation loop using requestAnimationFrame.
 - Add collision detection and simple game physics when needed.
 - Add score, restart, pause and game-over features when appropriate.
-- Make the game playable, not just a static 3D scene.
+- Make the game fully playable, not just a static 3D scene.
 - Handle window resizing and clean up event listeners.
 - Keep everything inside one HTML file.
-- Do not claim to support uploading external 3D models or multiple project files.
+- Never claim that an uploaded model is available unless the Studio actually sends it.
+- If a Blender GLB model is uploaded, include Three.js GLTFLoader and listen for a window message with data.spiderModel === true.
+- Load the received ArrayBuffer using GLTFLoader.parse(), then add the loaded scene to the Three.js game scene.
+- Use the uploaded model as the main character or object when appropriate to the user's request.
+- Adjust model scale, position, rotation, camera framing and lighting so it is clearly visible.
+- Preserve the model's original materials and textures where possible.
+- Show a helpful on-screen message if model loading fails.
+- If no model is uploaded, create the required 3D objects procedurally.
+- Use the GLTFLoader module from jsDelivr and import it correctly with ES modules.
+
 
 2D GAME RULES:
 - Use canvas, requestAnimationFrame, keyboard and touch controls.
@@ -127,11 +146,21 @@ function render(code) {
   $('#empty').style.display = code ? 'none' : '';
   errs = []; showErrs(); renderId++;
   let f = $('#frame iframe');
-  if (!code) { f?.remove(); return; }
-  if (!f) { f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts allow-forms allow-pointer-lock allow-popups allow-modals'); f.title = 'App preview'; $('#frame').appendChild(f); }
-  f.srcdoc = /<head[^>]*>/i.test(code) ? code.replace(/<head[^>]*>/i, m => m + CATCH) : CATCH + code;
-  ['#open', '#copy', '#dl'].forEach(s => $(s).disabled = false);
-  $('#back').disabled = !(proj.versions || []).length;
+  
+if (!f) {
+  f = document.createElement('iframe');
+  f.setAttribute('sandbox', 'allow-scripts allow-forms allow-pointer-lock allow-popups allow-modals');
+  f.title = 'App preview';
+  f.addEventListener('load', () => sendUploadedModel(f));
+  
+  $('#frame').appendChild(f);
+}
+
+f.srcdoc = /<head[^>]*>/i.test(code) ? code.replace(/<head[^>]*>/i, m => m + CATCH) : CATCH + code;
+
+['#open', '#copy', '#dl'].forEach(s => $(s).disabled = false);
+$('#back').disabled = !(proj.versions || []).length;
+
 }
 window.addEventListener('message', e => {
   const f = $('#frame iframe'); if (!f || e.source !== f.contentWindow || !e.data || !e.data.spiderErr) return;
@@ -169,7 +198,57 @@ $('#copy').addEventListener('click', () => { navigator.clipboard?.writeText(proj
 $('#dl').addEventListener('click', () => download('spider-app.html', proj.code, 'text/html'));
 $('#ask').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) build(); });
 $('#go').addEventListener('click', build);
+let uploadedModel = null;
 
+function sendUploadedModel(frame) {
+  if (!uploadedModel || !frame?.contentWindow) return;
+
+  const buffer = uploadedModel.buffer.slice(0);
+
+  frame.contentWindow.postMessage({
+    spiderModel: true,
+    name: uploadedModel.name,
+    buffer: buffer
+  }, '*', [buffer]);
+}
+
+const modelInput = document.getElementById('modelFile');
+
+modelInput?.addEventListener('change', async () => {
+  const file = modelInput.files?.[0];
+  if (!file) return;
+
+  const status = document.getElementById('modelStatus');
+
+  if (!file.name.toLowerCase().endsWith('.glb')) {
+    status.textContent = 'Please select a .glb file.';
+    uploadedModel = null;
+    return;
+  }
+
+  if (file.size > 20 * 1024 * 1024) {
+    status.textContent = 'File 20 MB se chhoti honi chahiye.';
+    uploadedModel = null;
+    return;
+  }
+
+  try {
+    const buffer = await file.arrayBuffer();
+
+    uploadedModel = {
+      name: file.name,
+      buffer: buffer
+    };
+
+    status.textContent = '✓ Model selected: ' + file.name;
+
+    const frame = document.querySelector('#frame iframe');
+    if (frame) sendUploadedModel(frame);
+
+  } catch (error) {
+    status.textContent = 'Model read nahi ho paya. Dobara try karo.';
+  }
+});
 let busy = false;
 async function build() {
   const q = $('#ask').value.trim(); if (!q || busy) return;
@@ -179,7 +258,20 @@ async function build() {
   if (!proj.code) $('#empty').style.display = 'none';
   const msgs = [{ role: 'system', content: SYS }];
   proj.hist.slice(-8, -1).forEach(h => msgs.push({ role: h.role, content: h.content }));
-  msgs.push({ role: 'user', content: proj.code ? `Here is the current app:\n\`\`\`html\n${proj.code}\n\`\`\`\n\nChange request: ${q}` : q });
+  
+const modelNote = uploadedModel
+  ? `IMPORTANT: The user has uploaded a Blender GLB model named "${uploadedModel.name}". The Studio will send its ArrayBuffer to the preview iframe using postMessage. Build the requested 3D game to receive and load this model using Three.js GLTFLoader. Do not ask the user to upload it again.\n\n`
+  : '';
+
+const request = modelNote + q;
+
+msgs.push({
+  role: 'user',
+  content: proj.code
+    ? `Here is the current app:\n\`\`\`html\n${proj.code}\n\`\`\`\n\nChange request: ${request}`
+    : request
+});
+
   let out = '';
   const isFix = /errors aa rahe hain/.test(q);
   try {
